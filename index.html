@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>APEX GP — 3D F1 Time Trial</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Speed Vignette / Motion Blur feel -->
+      <div id="speed-vignette"></div>
+
+      <!-- Start Menu Overlay -->
+      <div id="menu-overlay" class="overlay">
+        <div class="menu-card">
+          <div class="badge">FORMULA 1 TIME TRIAL</div>
+          <h1>APEX <span>GP</span></h1>
+          <p class="subtitle">Scuderia Rosso Corsa · 單人計時賽</p>
+
+          <div class="controls-grid">
+            <div class="control-box">
+              <h3>電腦鍵盤</h3>
+              <ul>
+                <li><kbd>W</kbd> / <kbd>↑</kbd> 油門</li>
+                <li><kbd>S</kbd> / <kbd>↓</kbd> 煞車 / 倒車</li>
+                <li><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> 轉向</li>
+                <li><kbd>C</kbd> 切換視角（T-Cam / 駕駛艙 / 車後追尾）</li>
+                <li><kbd>R</kbd> 重置回賽道</li>
+              </ul>
+            </div>
+            <div class="control-box">
+              <h3>手機觸控</h3>
+              <ul>
+                <li>建議橫屏遊玩</li>
+                <li>左下角：左 / 右轉向按鍵</li>
+                <li>右下角：煞車 / 油門踏板</li>
+                <li>上方按鈕：切換視角與音效</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="menu-actions">
+            <button id="btn-start" class="btn-primary">開始計時賽</button>
+            <button id="btn-export-glb" class="btn-secondary">匯出賽車 3D 模型 (.glb)</button>
+          </div>
+          <p id="export-status" class="export-status"></p>
+          <p class="menu-credits">
+            3D Models:
+            F1 (<a href="https://sketchfab.com/LuizZed36" target="_blank" rel="noopener noreferrer">LuizZed36</a>) ·
+            Tree 1 (<a href="https://sketchfab.com/danielpetrov" target="_blank" rel="noopener noreferrer">Daniel</a>) ·
+            Tree 2 (<a href="https://sketchfab.com/denoises" target="_blank" rel="noopener noreferrer">denoises</a>)
+          </p>
+        </div>
+      </div>
+
+      <!-- Starting Lights Overlay -->
+      <div id="lights-overlay" class="hidden">
+        <div class="gantry-lights">
+          <div class="light-pod"><span class="lamp"></span><span class="lamp"></span></div>
+          <div class="light-pod"><span class="lamp"></span><span class="lamp"></span></div>
+          <div class="light-pod"><span class="lamp"></span><span class="lamp"></span></div>
+          <div class="light-pod"><span class="lamp"></span><span class="lamp"></span></div>
+          <div class="light-pod"><span class="lamp"></span><span class="lamp"></span></div>
+        </div>
+        <div id="lights-text" class="lights-text">READY</div>
+      </div>
+
+      <!-- Racing HUD -->
+      <div id="hud" class="hidden">
+        <!-- Top Left: Lap & Sector Timing -->
+        <div class="hud-panel timing-panel">
+          <div class="timing-header">
+            <span class="lap-badge">LAP <strong id="hud-lap">1</strong></span>
+            <span id="hud-sector" class="sector-badge">S1</span>
+          </div>
+          <div class="lap-time-row">
+            <div class="lap-time-main" id="hud-current-lap">0:00.000</div>
+            <div class="lap-delta" id="hud-delta">---</div>
+          </div>
+          <div class="lap-sub-row">
+            <span>BEST</span>
+            <strong id="hud-best-lap">--:--.---</strong>
+          </div>
+          <div class="lap-sub-row">
+            <span>LAST</span>
+            <strong id="hud-last-lap">--:--.---</strong>
+          </div>
+          <div class="sector-row">
+            <div class="sec-box"><span>S1</span><b id="hud-s1">--.--</b></div>
+            <div class="sec-box"><span>S2</span><b id="hud-s2">--.--</b></div>
+            <div class="sec-box"><span>S3</span><b id="hud-s3">--.--</b></div>
+          </div>
+        </div>
+
+        <!-- Top Center: Quick Actions & Notifications -->
+        <div class="hud-top-actions">
+          <button id="btn-camera" class="hud-btn" title="切換視角 (C)">
+            視角: <span id="hud-cam-label">T-CAM</span>
+          </button>
+          <button id="btn-audio" class="hud-btn" title="音效開關">
+            音效: <span id="hud-audio-label">ON</span>
+          </button>
+          <button id="btn-reset" class="hud-btn" title="重置賽車 (R)">重置</button>
+        </div>
+
+        <div id="hud-toast" class="hud-toast hidden"></div>
+
+        <!-- Top Right: Minimap -->
+        <div class="hud-panel minimap-panel">
+          <canvas id="minimap-canvas" width="168" height="168"></canvas>
+        </div>
+
+        <!-- Bottom GT-Style Telemetry Cluster (matching screenshot) -->
+        <div class="gt-cluster">
+          <!-- Far Left: 4-Tire Wear + Car Silhouette -->
+          <div class="gt-tire-widget" title="四輪胎耗">
+            <span class="gt-tire-compound">SS</span>
+            <div class="gt-tire-body">
+              <div class="gt-tire-col">
+                <div class="gt-tire-bar" id="tire-fl"><div class="gt-tire-fill"></div></div>
+                <div class="gt-tire-bar" id="tire-rl"><div class="gt-tire-fill"></div></div>
+              </div>
+              <svg class="gt-car-sil" viewBox="0 0 36 68" width="26" height="48">
+                <path
+                  d="M18 2 L24 10 L25 20 L29 24 L29 48 L24 54 L23 64 L13 64 L12 54 L7 48 L7 24 L11 20 L12 10 Z"
+                  fill="rgba(255,255,255,0.14)"
+                  stroke="rgba(255,255,255,0.55)"
+                  stroke-width="1.5"
+                />
+                <rect x="13" y="23" width="10" height="16" rx="4" fill="rgba(0,0,0,0.55)" />
+              </svg>
+              <div class="gt-tire-col">
+                <div class="gt-tire-bar" id="tire-fr"><div class="gt-tire-fill"></div></div>
+                <div class="gt-tire-bar" id="tire-rr"><div class="gt-tire-fill"></div></div>
+              </div>
+            </div>
+            <span class="gt-tire-compound">SS</span>
+          </div>
+
+          <!-- Center-Bottom Main GT Dashboard -->
+          <div class="gt-main-dash">
+            <!-- Top Trapezoid: Segmented RPM Bar + Speed + Gear + Shift Box -->
+            <div class="gt-top-trapezoid">
+              <div class="gt-shift-dot" id="hud-shift-flag"></div>
+              <div class="gt-rpm-strip" id="rpm-leds"></div>
+              <div class="gt-trap-inner">
+                <div class="gt-trap-speed">
+                  <span id="hud-speed" class="gt-speed-num">0</span>
+                  <span class="gt-speed-unit">km/h</span>
+                </div>
+                <div class="gt-trap-divider"></div>
+                <div class="gt-trap-gear" id="hud-gear">1</div>
+                <div class="gt-trap-shift-col">
+                  <div class="gt-suggest-box" id="hud-suggest-gear"></div>
+                  <span id="hud-drs-tag" class="gt-mode-tag">AUTO</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Lower Row: Left Speedo | Brake Bar | MFD | Throttle Bar | Right Tach -->
+            <div class="gt-lower-row">
+              <!-- Left Circular Speedometer + Inner Fuel Gauge + Odo -->
+              <div class="gt-dial-wrap">
+                <canvas id="speedo-canvas" width="170" height="170"></canvas>
+                <div class="gt-dial-icons">
+                  <span class="gt-icon">ABS</span>
+                  <span class="gt-icon">TC</span>
+                  <span class="gt-icon" id="hud-fuel-laps">~40L</span>
+                </div>
+              </div>
+
+              <!-- Vertical Brake Depth Bar -->
+              <div class="gt-vbar-wrap" title="煞車深度">
+                <div class="gt-vbar-track">
+                  <div id="hud-brake-fill" class="gt-vbar-fill brake"></div>
+                </div>
+                <span class="gt-vbar-icon">(!)</span>
+              </div>
+
+              <!-- Center MFD: TCS / G-Force Blue Arc Gauge -->
+              <div class="gt-mfd">
+                <div class="gt-mfd-header">
+                  <span>◀</span>
+                  <strong id="hud-mfd-title">TCS</strong>
+                  <span>▶</span>
+                </div>
+                <canvas id="mfd-canvas" width="128" height="68"></canvas>
+                <div class="gt-mfd-gear-box">
+                  <span class="gt-mfd-arrow">▲</span>
+                  <strong id="hud-mfd-gear">1</strong>
+                  <span class="gt-mfd-arrow">▼</span>
+                </div>
+                <div class="gt-mfd-dots">
+                  <i></i><i></i><i></i><i></i><i class="on"></i>
+                </div>
+              </div>
+
+              <!-- Vertical Throttle Depth Bar -->
+              <div class="gt-vbar-wrap" title="油門深度">
+                <div class="gt-vbar-track">
+                  <div id="hud-throttle-fill" class="gt-vbar-fill throttle"></div>
+                </div>
+                <span class="gt-vbar-icon">⚡</span>
+              </div>
+
+              <!-- Right Circular Tachometer + Inner Boost Gauge -->
+              <div class="gt-dial-wrap">
+                <canvas id="tach-canvas" width="170" height="170"></canvas>
+                <div class="gt-dial-icons">
+                  <span class="gt-icon" id="hud-gforce">0.0G</span>
+                  <span class="gt-icon" id="hud-fuel-pct">100%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mobile Touch Controls -->
+        <div id="touch-controls" class="touch-controls">
+          <div class="touch-left">
+            <button id="touch-left-btn" class="touch-btn steer-btn" aria-label="左轉">◀</button>
+            <button id="touch-right-btn" class="touch-btn steer-btn" aria-label="右轉">▶</button>
+          </div>
+          <div class="touch-right">
+            <button id="touch-brake-btn" class="touch-btn pedal-btn brake" aria-label="煞車">
+              <span>BRAKE</span>
+            </button>
+            <button id="touch-throttle-btn" class="touch-btn pedal-btn throttle" aria-label="油門">
+              <span>GAS</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

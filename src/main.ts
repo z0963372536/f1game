@@ -1,0 +1,339 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+
+import { createGameTextures, createMountainHorizon, createSkyAndEnvironment } from './graphics/textures';
+import { createF1Car, exportCarToGLB } from './graphics/f1Car';
+import { createF1Track } from './graphics/track';
+import { ParticleSystem } from './graphics/particles';
+import { CarPhysics } from './physics/carPhysics';
+import { InputManager } from './input/inputManager';
+import { SoundEngine } from './audio/soundEngine';
+import { HudManager } from './ui/hud';
+import type { CameraMode, GamePhase } from './types';
+
+const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+const menuOverlay = document.getElementById('menu-overlay')!;
+const hudEl = document.getElementById('hud')!;
+const btnStart = document.getElementById('btn-start')!;
+const btnExportGlb = document.getElementById('btn-export-glb')!;
+const exportStatus = document.getElementById('export-status')!;
+const btnCamera = document.getElementById('btn-camera')!;
+const btnAudio = document.getElementById('btn-audio')!;
+const btnReset = document.getElementById('btn-reset')!;
+
+// 1. Renderer
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance'
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.98;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+// 2. Scene & Lighting
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xc7b5a6, 0.00075);
+
+createSkyAndEnvironment(renderer, scene);
+createMountainHorizon(scene);
+
+const hemiLight = new THREE.HemisphereLight(0xb5d3ff, 0x544b42, 0.88);
+scene.add(hemiLight);
+
+const sunDir = new THREE.Vector3(0.62, 0.28, -0.73).normalize();
+const sunLight = new THREE.DirectionalLight(0xfff1d6, 1.85);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 5;
+sunLight.shadow.camera.far = 220;
+const d = 48;
+sunLight.shadow.camera.left = -d;
+sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d;
+sunLight.shadow.camera.bottom = -d;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+// 3. Camera & Post-Processing
+const camera = new THREE.PerspectiveCamera(
+  64,
+  window.innerWidth / window.innerHeight,
+  0.15,
+  3000
+);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.24,
+  0.45,
+  0.90
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+// 4. World, Car, Physics, Audio, HUD
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+const textures = createGameTextures(maxAniso);
+const track = createF1Track(textures);
+scene.add(track.group);
+
+const car = createF1Car(textures);
+scene.add(car.root);
+
+const particles = new ParticleSystem();
+scene.add(particles.group);
+
+const hud = new HudManager(track);
+const sound = new SoundEngine();
+
+const physics = new CarPhysics(track, (lapMs, isBest) => {
+  const secs = (lapMs / 1000).toFixed(3);
+  hud.showToast(isBest ? `NEW BEST LAP! ${secs}s` : `LAP COMPLETED: ${secs}s`, 2800);
+});
+
+let phase: GamePhase = 'menu';
+let cameraMode: CameraMode = 'tcam';
+let countdownTimer = 0;
+let lastLightStage = 0;
+
+const toggleCamera = () => {
+  cameraMode =
+    cameraMode === 'tcam'
+      ? 'cockpit'
+      : cameraMode === 'cockpit'
+        ? 'chase'
+        : 'tcam';
+  hud.setCameraLabel(cameraMode);
+  const label =
+    cameraMode === 'cockpit'
+      ? '視角：駕駛艙第一人稱'
+      : cameraMode === 'chase'
+        ? '視角：車後上方追尾'
+        : '視角：車頂 T-Cam 轉播';
+  hud.showToast(label, 1500);
+};
+
+const resetCar = () => {
+  if (phase === 'racing') {
+    physics.resetToNearestTrackPoint();
+    hud.showToast('已重置回賽道中心', 1400);
+  }
+};
+
+const input = new InputManager({
+  onToggleCamera: toggleCamera,
+  onResetCar: resetCar
+});
+
+btnCamera.addEventListener('click', toggleCamera);
+btnReset.addEventListener('click', resetCar);
+btnAudio.addEventListener('click', () => {
+  sound.init();
+  sound.setMuted(!sound.isMuted());
+  hud.setAudioLabel(sound.isMuted());
+});
+
+btnExportGlb.addEventListener('click', async () => {
+  exportStatus.textContent = '正在產生 Ferrari F1 3D 模型 (.glb)...';
+  try {
+    await exportCarToGLB(car.root);
+    exportStatus.textContent = '已匯出 ferrari_f1_car.glb！';
+  } catch (err) {
+    exportStatus.textContent = `匯出失敗: ${String(err)}`;
+  }
+});
+
+const startCountdown = () => {
+  sound.init();
+  menuOverlay.classList.add('hidden');
+  hudEl.classList.remove('hidden');
+  physics.resetToStart();
+  phase = 'countdown';
+  countdownTimer = 0;
+  lastLightStage = 0;
+  hud.updateLights(0);
+};
+
+btnStart.addEventListener('click', startCountdown);
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+});
+
+// Helper vectors for camera tracking
+const camWorldPos = new THREE.Vector3();
+const camLookTarget = new THREE.Vector3();
+const menuOrbitAngle = { value: 0 };
+
+let lastTime = performance.now();
+
+function animate(now: number) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  const elapsed = now / 1000;
+
+  let lightsCount = -1;
+
+  if (phase === 'countdown') {
+    countdownTimer += dt;
+    if (countdownTimer < 5.2) {
+      lightsCount = Math.min(5, Math.floor(countdownTimer / 0.9) + 1);
+      if (lightsCount > lastLightStage) {
+        lastLightStage = lightsCount;
+        sound.playLightBeep(false);
+      }
+    } else {
+      // Lights out!
+      phase = 'racing';
+      lightsCount = 0;
+      sound.playLightBeep(true);
+      hud.updateLights(0);
+      window.setTimeout(() => hud.updateLights(-1), 900);
+    }
+    if (phase === 'countdown') {
+      hud.updateLights(lightsCount);
+    }
+  }
+
+  // Update 3D gantry lights
+  track.gantryLights.forEach((mat, idx) => {
+    const isOn = phase === 'countdown' && idx < Math.max(0, lightsCount);
+    mat.emissiveIntensity = isOn ? 4.5 : 0;
+  });
+
+  const inputState = input.getInput(dt);
+  const telemetry = physics.step(
+    dt,
+    inputState,
+    phase === 'racing',
+    lightsCount
+  );
+
+  // Sync car transform
+  car.root.position.copy(physics.position);
+  car.root.rotation.set(0, physics.heading, 0);
+
+  car.updateVisuals({
+    speedMs: physics.speedMs,
+    steerAngle: physics.steerAngle,
+    brake: telemetry.brake,
+    rpmRatio: telemetry.rpm / telemetry.maxRpm,
+    gear: telemetry.gear,
+    speedKmh: telemetry.speedKmh,
+    drsActive: telemetry.drsActive,
+    rollAngle: physics.rollAngle,
+    pitchAngle: physics.pitchAngle,
+    dt,
+    elapsed
+  });
+
+  // Update particle effects (sparks, tire smoke, gravel dust, dynamic skidmarks)
+  particles.update(
+    dt,
+    physics.position,
+    physics.heading,
+    telemetry.speedKmh,
+    telemetry.brake,
+    physics.steerAngle,
+    telemetry.lateralG,
+    telemetry.onCurb,
+    telemetry.offTrack
+  );
+
+  // Keep directional shadow box centered on the car
+  sunLight.position.copy(physics.position).addScaledVector(sunDir, 85);
+  sunLight.target.position.copy(physics.position);
+  sunLight.target.updateMatrixWorld();
+
+  // Camera placement
+  if (phase === 'menu') {
+    menuOrbitAngle.value += dt * 0.25;
+    const radius = 6.2;
+    camera.position.set(
+      physics.position.x + Math.sin(menuOrbitAngle.value) * radius,
+      physics.position.y + 2.1,
+      physics.position.z + Math.cos(menuOrbitAngle.value) * radius
+    );
+    camera.lookAt(physics.position.x, physics.position.y + 0.55, physics.position.z);
+  } else {
+    car.root.updateMatrixWorld(true);
+    const anchor =
+      cameraMode === 'cockpit'
+        ? car.cockpitCamAnchor
+        : cameraMode === 'chase'
+          ? car.chaseCamAnchor
+          : car.tCamAnchor;
+    anchor.getWorldPosition(camWorldPos);
+
+    // Advanced Dynamic Camera: high-speed aero vibration + curb rumble + G-force surge
+    const speedNorm = Math.min(1, telemetry.speedKmh / 330);
+    const aeroShake = speedNorm * speedNorm * (cameraMode === 'chase' ? 0.015 : 0.009);
+    const curbShake = telemetry.onCurb && telemetry.speedKmh > 25 ? 0.022 : 0;
+    const offTrackShake = telemetry.offTrack && telemetry.speedKmh > 20 ? 0.032 : 0;
+    const totalShake = aeroShake + curbShake + offTrackShake;
+
+    const shakeX = (Math.random() - 0.5) * totalShake;
+    const shakeY = (Math.random() - 0.5) * totalShake * 1.25;
+
+    // Longitudinal G-force subtle head surge (recoil on accel, lean forward on brake)
+    const surgeScale = cameraMode === 'chase' ? 0.035 : 0.018;
+    const surgeOffset = THREE.MathUtils.clamp(-telemetry.longitudinalG * surgeScale, -0.14, 0.14);
+    camWorldPos.x += Math.sin(physics.heading) * surgeOffset + shakeX;
+    camWorldPos.z += Math.cos(physics.heading) * surgeOffset;
+    camWorldPos.y += shakeY;
+
+    // Look-to-apex lead based on steering angle
+    const lookDist = cameraMode === 'cockpit' ? 18 : cameraMode === 'chase' ? 9.5 : 20;
+    const lookYOffset = cameraMode === 'cockpit' ? 0.72 : cameraMode === 'chase' ? 0.78 : 0.62;
+    const apexLead = physics.steerAngle * (cameraMode === 'chase' ? 2.4 : 3.8) * speedNorm;
+    const leftX = Math.cos(physics.heading);
+    const leftZ = -Math.sin(physics.heading);
+
+    camLookTarget.set(
+      physics.position.x + Math.sin(physics.heading) * lookDist + leftX * apexLead,
+      physics.position.y + lookYOffset,
+      physics.position.z + Math.cos(physics.heading) * lookDist + leftZ * apexLead
+    );
+
+    if (cameraMode === 'chase') {
+      camera.position.lerp(camWorldPos, 1 - Math.exp(-14 * dt));
+    } else {
+      camera.position.copy(camWorldPos);
+    }
+    camera.lookAt(camLookTarget);
+
+    // Dynamic FOV for visceral sense of speed
+    const baseFov = cameraMode === 'cockpit' ? 66 : cameraMode === 'chase' ? 60 : 62;
+    const speedFovBoost = (telemetry.speedKmh / 330) * 14;
+    const targetFov = baseFov + speedFovBoost;
+    if (Math.abs(camera.fov - targetFov) > 0.05) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 0.14);
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  if (phase !== 'menu') {
+    hud.update(telemetry);
+    sound.update(telemetry);
+  }
+
+  composer.render();
+}
+
+requestAnimationFrame(animate);

@@ -1,0 +1,351 @@
+import * as THREE from 'three';
+import type { TrackData } from '../graphics/track';
+import type { InputState, TelemetryState } from '../types';
+
+const GEAR_MAX_SPEEDS_KMH = [0, 92, 138, 182, 224, 262, 294, 318, 336];
+const MAX_RPM = 13200;
+const IDLE_RPM = 4200;
+
+export class CarPhysics {
+  public position = new THREE.Vector3();
+  public heading = 0; // radians, 0 = +Z
+  public speedMs = 0; // signed forward speed m/s
+  public lateralVel = 0;
+  public steerAngle = 0;
+  public gear = 1;
+  public rpm = IDLE_RPM;
+  public rollAngle = 0;
+  public pitchAngle = 0;
+  public drsActive = false;
+
+  private track: TrackData;
+  private hintSampleIdx = 0;
+  private prevProgress = 0;
+  private lapNumber = 1;
+  private currentLapTimeMs = 0;
+  private bestLapTimeMs: number | null = null;
+  private lastLapTimeMs: number | null = null;
+  private sectorIndex = 0;
+  private sectorStartMs = 0;
+  private sectorTimesMs: [number | null, number | null, number | null] = [null, null, null];
+  private bestSectorTimesMs: [number | null, number | null, number | null] = [null, null, null];
+  private tireWear: [number, number, number, number] = [100, 100, 100, 100]; // FL, FR, RL, RR
+  private fuelPercent = 100;
+  private readonly deltaBuckets = 120;
+  private currentLapProfile: (number | null)[] = [];
+  private bestLapProfile: (number | null)[] | null = null;
+  private onLapComplete?: (lapMs: number, isBest: boolean) => void;
+
+  constructor(track: TrackData, onLapComplete?: (lapMs: number, isBest: boolean) => void) {
+    this.track = track;
+    this.onLapComplete = onLapComplete;
+    this.resetToStart();
+  }
+
+  public resetToStart() {
+    const start = this.track.samples[0];
+    // Place just behind start line
+    this.position.copy(start.position).addScaledVector(start.tangent, -8);
+    this.position.y = start.position.y;
+    this.heading = Math.atan2(start.tangent.x, start.tangent.z);
+    this.speedMs = 0;
+    this.lateralVel = 0;
+    this.steerAngle = 0;
+    this.gear = 1;
+    this.rpm = IDLE_RPM;
+    this.rollAngle = 0;
+    this.pitchAngle = 0;
+    this.hintSampleIdx = this.track.samples.length - 2;
+    this.prevProgress = 0.99;
+    this.currentLapTimeMs = 0;
+    this.sectorIndex = 0;
+    this.sectorStartMs = 0;
+    this.sectorTimesMs = [null, null, null];
+    this.tireWear = [100, 100, 100, 100];
+    this.fuelPercent = 100;
+    this.currentLapProfile = new Array(this.deltaBuckets).fill(null);
+  }
+
+  public resetToNearestTrackPoint() {
+    const closest = this.track.getClosestSample(this.position.x, this.position.z, this.hintSampleIdx);
+    this.hintSampleIdx = closest.index;
+    this.position.copy(closest.sample.position);
+    this.heading = Math.atan2(closest.sample.tangent.x, closest.sample.tangent.z);
+    this.speedMs = 0;
+    this.lateralVel = 0;
+    this.steerAngle = 0;
+  }
+
+  public step(
+    dt: number,
+    input: InputState,
+    canDrive: boolean,
+    countdownLights: number
+  ): TelemetryState {
+    const clampedDt = Math.min(dt, 0.05);
+
+    const closest = this.track.getClosestSample(
+      this.position.x,
+      this.position.z,
+      this.hintSampleIdx
+    );
+    this.hintSampleIdx = closest.index;
+
+    const halfW = this.track.trackWidth * 0.5;
+    const absLat = Math.abs(closest.lateralOffset);
+    const onCurb = absLat >= halfW - 0.1 && absLat <= halfW + 1.45;
+    const offTrack = absLat > halfW + 1.45;
+
+    // Longitudinal acceleration & braking
+    const speedKmh = Math.abs(this.speedMs) * 3.6;
+    const throttle = canDrive ? input.throttle : 0;
+    const brake = canDrive ? input.brake : 0;
+
+    // DRS activates automatically on high-speed straights when full throttle & straight wheel
+    this.drsActive =
+      canDrive &&
+      throttle > 0.8 &&
+      speedKmh > 215 &&
+      Math.abs(input.steer) < 0.15 &&
+      closest.sample.curvature < 0.018;
+
+    let accel = 0;
+    if (canDrive) {
+      if (throttle > 0) {
+        // F1 torque curve: explosive low-end, tapers cleanly toward top speed
+        const topSpeedMs = (this.drsActive ? 344 : 330) / 3.6;
+        const speedRatio = Math.max(0, this.speedMs / topSpeedMs);
+        const engineForce = 31.5 * Math.pow(1 - Math.min(0.96, speedRatio * 0.92), 0.72);
+        accel += throttle * engineForce;
+      }
+
+      if (brake > 0) {
+        if (this.speedMs > 1.0) {
+          // Strong carbon-ceramic braking + aero drag assist
+          accel -= brake * (38.0 + speedKmh * 0.06);
+        } else {
+          // Gentle reverse
+          accel -= brake * 12.0;
+        }
+      }
+    } else if (input.throttle > 0) {
+      // Rev engine on grid during countdown
+      this.rpm = THREE.MathUtils.lerp(this.rpm, 10800, 0.18);
+    }
+
+    // Aerodynamic drag + rolling resistance + off-track gravel drag
+    const drag = 0.0011 * this.speedMs * Math.abs(this.speedMs) + 0.35 * Math.sign(this.speedMs);
+    const gravelDrag = offTrack ? 4.8 * this.speedMs * 0.14 : 0;
+    accel -= drag + gravelDrag;
+
+    const prevSpeed = this.speedMs;
+    this.speedMs += accel * clampedDt;
+    this.speedMs = THREE.MathUtils.clamp(this.speedMs, -22, 348 / 3.6);
+    if (Math.abs(this.speedMs) < 0.12 && throttle === 0 && brake === 0) {
+      this.speedMs = 0;
+    }
+
+    // Speed-sensitive steering (nimble cornering at all speeds, easy to avoid walls)
+    const maxSteerAtLow = 0.48;
+    const minSteerAtHigh = 0.175;
+    const speedFactor = THREE.MathUtils.clamp(speedKmh / 300, 0, 1);
+    const maxSteer = THREE.MathUtils.lerp(maxSteerAtLow, minSteerAtHigh, Math.pow(speedFactor, 0.78));
+    const targetSteerAngle = (canDrive ? input.steer : 0) * maxSteer;
+    this.steerAngle = THREE.MathUtils.lerp(this.steerAngle, targetSteerAngle, 0.38);
+
+    // Bicycle model yaw rate with strong F1 downforce grip
+    const wheelbase = 3.34;
+    const yawRate =
+      Math.abs(this.speedMs) > 0.3
+        ? (this.speedMs / wheelbase) * Math.tan(this.steerAngle) * 1.42
+        : 0;
+    this.heading += yawRate * clampedDt;
+
+    // Subtle lateral slip for organic cornering feel (auto-damped by traction control)
+    const targetLatVel = -yawRate * Math.abs(this.speedMs) * 0.045;
+    this.lateralVel = THREE.MathUtils.lerp(this.lateralVel, targetLatVel, 0.22);
+
+    const forwardX = Math.sin(this.heading);
+    const forwardZ = Math.cos(this.heading);
+    const leftX = Math.cos(this.heading);
+    const leftZ = -Math.sin(this.heading);
+
+    this.position.x += (forwardX * this.speedMs + leftX * this.lateralVel) * clampedDt;
+    this.position.z += (forwardZ * this.speedMs + leftZ * this.lateralVel) * clampedDt;
+
+    // Barrier collision check (forgiving glide along wall rather than hard stop)
+    const postClosest = this.track.getClosestSample(
+      this.position.x,
+      this.position.z,
+      this.hintSampleIdx
+    );
+    this.hintSampleIdx = postClosest.index;
+    const wallLimit = halfW + 6.6;
+    if (Math.abs(postClosest.lateralOffset) > wallLimit) {
+      const sign = Math.sign(postClosest.lateralOffset);
+      const clampedOffset = sign * wallLimit;
+      this.position.x = postClosest.sample.position.x + postClosest.sample.right.x * clampedOffset;
+      this.position.z = postClosest.sample.position.z + postClosest.sample.right.z * clampedOffset;
+      this.speedMs *= 0.88;
+      this.lateralVel = 0;
+
+      // Smoothly align heading toward track tangent so car glides cleanly
+      const trackHeading = Math.atan2(postClosest.sample.tangent.x, postClosest.sample.tangent.z);
+      let diff = trackHeading - this.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.heading += diff * 0.55;
+    }
+
+    // Track elevation + curb rumble
+    const curbBump = onCurb && speedKmh > 25 ? Math.sin(performance.now() * 0.08) * 0.015 : 0;
+    this.position.y = postClosest.sample.position.y + curbBump;
+
+    // Automatic 8-speed gearbox & RPM calculation
+    const absKmh = Math.abs(this.speedMs) * 3.6;
+    if (this.speedMs < -0.5) {
+      this.gear = 0; // Reverse shown as R/N
+    } else {
+      let g = 1;
+      for (let i = 1; i <= 8; i++) {
+        if (absKmh > GEAR_MAX_SPEEDS_KMH[i] - 6 && i < 8) {
+          g = i + 1;
+        } else {
+          break;
+        }
+      }
+      this.gear = g;
+    }
+
+    if (canDrive) {
+      const low = GEAR_MAX_SPEEDS_KMH[Math.max(0, this.gear - 1)] * 0.65;
+      const high = GEAR_MAX_SPEEDS_KMH[Math.max(1, this.gear)];
+      const ratio = THREE.MathUtils.clamp((absKmh - low) / Math.max(20, high - low), 0, 1);
+      const targetRpm = IDLE_RPM + ratio * (MAX_RPM - IDLE_RPM);
+      this.rpm = THREE.MathUtils.lerp(this.rpm, targetRpm, 0.25);
+    }
+
+    // Suspension roll & pitch
+    const longG = (this.speedMs - prevSpeed) / Math.max(0.001, clampedDt) / 9.81;
+    const latG = (yawRate * this.speedMs) / 9.81;
+    this.rollAngle = THREE.MathUtils.clamp(-latG * 0.022, -0.06, 0.06);
+    this.pitchAngle = THREE.MathUtils.clamp(-longG * 0.018, -0.045, 0.045);
+
+    // Lap & Sector Timing + Tire Wear & Fuel Consumption + Live Delta
+    const progress = postClosest.index / this.track.samples.length;
+    let liveDeltaMs: number | null = null;
+
+    if (canDrive) {
+      this.currentLapTimeMs += clampedDt * 1000;
+
+      // Record progress bucket & compute live delta vs best lap
+      const bucket = Math.min(this.deltaBuckets - 1, Math.floor(progress * this.deltaBuckets));
+      if (this.currentLapProfile[bucket] === null) {
+        this.currentLapProfile[bucket] = this.currentLapTimeMs;
+      }
+      if (this.bestLapProfile && this.bestLapProfile[bucket] !== null) {
+        liveDeltaMs = this.currentLapTimeMs - this.bestLapProfile[bucket]!;
+      }
+
+      // Tire wear simulation (~2.2% per lap under normal driving, faster on curbs/gravel/high-G)
+      const speedWearFactor = absKmh / 240;
+      const gWear = Math.abs(latG) * 0.025 + brake * 0.03 + throttle * 0.015;
+      const surfaceMult = offTrack ? 1.85 : onCurb ? 1.35 : 1.0;
+      const baseWear = (0.045 * speedWearFactor + gWear) * surfaceMult * clampedDt;
+
+      // Turning left (+latG) loads right tires (FR, RR) more; braking loads fronts (FL, FR)
+      const leftLoad = latG < 0 ? 1.35 : 0.78;
+      const rightLoad = latG > 0 ? 1.35 : 0.78;
+      const frontLoad = 1.0 + brake * 0.45;
+      const rearLoad = 1.0 + throttle * 0.4;
+
+      this.tireWear[0] = Math.max(15, this.tireWear[0] - baseWear * leftLoad * frontLoad);
+      this.tireWear[1] = Math.max(15, this.tireWear[1] - baseWear * rightLoad * frontLoad);
+      this.tireWear[2] = Math.max(15, this.tireWear[2] - baseWear * leftLoad * rearLoad);
+      this.tireWear[3] = Math.max(15, this.tireWear[3] - baseWear * rightLoad * rearLoad);
+
+      // Fuel consumption (~2.4% per lap at full push)
+      const fuelBurn = (0.015 + throttle * 0.068 * (this.rpm / MAX_RPM)) * clampedDt;
+      this.fuelPercent = Math.max(0, this.fuelPercent - fuelBurn);
+
+      // Sector transitions (0 -> 1 at 0.33, 1 -> 2 at 0.66)
+      const newSector = progress < 0.333 ? 0 : progress < 0.666 ? 1 : 2;
+      if (newSector === 1 && this.sectorIndex === 0) {
+        const s1 = this.currentLapTimeMs - this.sectorStartMs;
+        this.sectorTimesMs[0] = s1;
+        if (this.bestSectorTimesMs[0] === null || s1 < this.bestSectorTimesMs[0]) {
+          this.bestSectorTimesMs[0] = s1;
+        }
+        this.sectorStartMs = this.currentLapTimeMs;
+        this.sectorIndex = 1;
+      } else if (newSector === 2 && this.sectorIndex === 1) {
+        const s2 = this.currentLapTimeMs - this.sectorStartMs;
+        this.sectorTimesMs[1] = s2;
+        if (this.bestSectorTimesMs[1] === null || s2 < this.bestSectorTimesMs[1]) {
+          this.bestSectorTimesMs[1] = s2;
+        }
+        this.sectorStartMs = this.currentLapTimeMs;
+        this.sectorIndex = 2;
+      }
+
+      // Crossed finish line forward
+      if (this.prevProgress > 0.85 && progress < 0.15) {
+        if (this.currentLapTimeMs > 8000) {
+          const s3 = this.currentLapTimeMs - this.sectorStartMs;
+          this.sectorTimesMs[2] = s3;
+          if (this.bestSectorTimesMs[2] === null || s3 < this.bestSectorTimesMs[2]) {
+            this.bestSectorTimesMs[2] = s3;
+          }
+
+          const completed = this.currentLapTimeMs;
+          this.lastLapTimeMs = completed;
+          const isBest = this.bestLapTimeMs === null || completed < this.bestLapTimeMs;
+          if (isBest) {
+            this.bestLapTimeMs = completed;
+            this.bestLapProfile = [...this.currentLapProfile];
+          }
+          this.onLapComplete?.(completed, isBest);
+          this.lapNumber++;
+        }
+        this.currentLapTimeMs = 0;
+        this.sectorStartMs = 0;
+        this.sectorIndex = 0;
+        this.currentLapProfile = new Array(this.deltaBuckets).fill(null);
+      }
+    }
+    this.prevProgress = progress;
+
+    const fuelLapsRemaining = Math.max(0, this.fuelPercent / 2.4);
+
+    return {
+      speedKmh: absKmh,
+      rpm: this.rpm,
+      maxRpm: MAX_RPM,
+      gear: this.gear,
+      throttle,
+      brake,
+      steerAngle: this.steerAngle,
+      drsActive: this.drsActive,
+      onCurb,
+      offTrack,
+      lateralG: latG,
+      longitudinalG: longG,
+      lapNumber: this.lapNumber,
+      currentLapTimeMs: this.currentLapTimeMs,
+      bestLapTimeMs: this.bestLapTimeMs,
+      lastLapTimeMs: this.lastLapTimeMs,
+      liveDeltaMs,
+      sectorIndex: this.sectorIndex,
+      sectorTimesMs: [...this.sectorTimesMs],
+      bestSectorTimesMs: [...this.bestSectorTimesMs],
+      tireWear: [...this.tireWear],
+      fuelPercent: this.fuelPercent,
+      fuelLapsRemaining,
+      trackProgress: progress,
+      worldX: this.position.x,
+      worldZ: this.position.z,
+      heading: this.heading,
+      countdownLights
+    };
+  }
+}
