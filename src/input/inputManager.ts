@@ -1,12 +1,21 @@
 import type { InputState } from '../types';
 
+export type SteerMode = 'gyro' | 'buttons';
+
 export class InputManager {
   private keys = new Set<string>();
   private touchLeft = false;
   private touchRight = false;
   private touchThrottle = false;
   private touchBrake = false;
+  private touchGyroBrake = false;
   private steerSmooth = 0;
+
+  private isTouchCapable = false;
+  private steerMode: SteerMode = 'buttons';
+  private gyroSteer = 0;
+  private gyroReady = false;
+  private touchRoot: HTMLElement | null = null;
 
   private onToggleCamera: () => void;
   private onResetCar: () => void;
@@ -44,7 +53,68 @@ export class InputManager {
     this.touchRight = false;
     this.touchThrottle = false;
     this.touchBrake = false;
+    this.touchGyroBrake = false;
   };
+
+  private handleDeviceOrientation = (e: DeviceOrientationEvent) => {
+    if (e.beta === null) return;
+    const angle =
+      window.screen.orientation?.angle ??
+      ((window as unknown as { orientation?: number }).orientation ?? 90);
+
+    // In landscape: beta tilts left/right like a steering wheel
+    const tiltSign = angle === 270 || angle === -90 ? 1 : -1;
+    const rawTilt = e.beta * tiltSign;
+
+    // 3 degree deadzone for straight-line stability, 26 degree full-lock
+    const deadzone = 3.0;
+    const maxTilt = 26.0;
+    const absTilt = Math.abs(rawTilt);
+    if (absTilt <= deadzone) {
+      this.gyroSteer = 0;
+    } else {
+      const norm = Math.min(1, (absTilt - deadzone) / (maxTilt - deadzone));
+      this.gyroSteer = Math.sign(rawTilt) * Math.pow(norm, 1.15);
+    }
+  };
+
+  public async requestGyroPermission(): Promise<boolean> {
+    if (!this.isTouchCapable) return false;
+
+    const DevOrient = window.DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<'granted' | 'denied'>;
+    };
+
+    if (DevOrient && typeof DevOrient.requestPermission === 'function') {
+      try {
+        const res = await DevOrient.requestPermission();
+        if (res !== 'granted') {
+          this.setSteerMode('buttons');
+          return false;
+        }
+      } catch {
+        this.setSteerMode('buttons');
+        return false;
+      }
+    }
+
+    if (!this.gyroReady) {
+      window.addEventListener('deviceorientation', this.handleDeviceOrientation);
+      this.gyroReady = true;
+    }
+    return true;
+  }
+
+  public getSteerMode(): SteerMode {
+    return this.steerMode;
+  }
+
+  public setSteerMode(mode: SteerMode) {
+    this.steerMode = mode;
+    if (this.touchRoot) {
+      this.touchRoot.classList.toggle('gyro-mode', mode === 'gyro');
+    }
+  }
 
   private bindTouchButton(
     el: HTMLElement | null,
@@ -78,11 +148,12 @@ export class InputManager {
   }
 
   private setupTouchControls() {
-    const isTouchCapable =
+    this.isTouchCapable =
       'ontouchstart' in window || navigator.maxTouchPoints > 0;
-    const touchRoot = document.getElementById('touch-controls');
-    if (touchRoot && isTouchCapable) {
-      touchRoot.classList.add('visible');
+    this.touchRoot = document.getElementById('touch-controls');
+    if (this.touchRoot && this.isTouchCapable) {
+      this.touchRoot.classList.add('visible');
+      this.setSteerMode('gyro');
     }
 
     this.bindTouchButton(document.getElementById('touch-left-btn'), (p) => {
@@ -97,21 +168,33 @@ export class InputManager {
     this.bindTouchButton(document.getElementById('touch-brake-btn'), (p) => {
       this.touchBrake = p;
     });
+    this.bindTouchButton(document.getElementById('touch-gyro-brake-btn'), (p) => {
+      this.touchGyroBrake = p;
+    });
   }
 
   public getInput(dt: number): InputState {
     const throttleKey =
       this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.touchThrottle;
     const brakeKey =
-      this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touchBrake;
+      this.keys.has('KeyS') ||
+      this.keys.has('ArrowDown') ||
+      this.touchBrake ||
+      this.touchGyroBrake;
     const leftKey =
       this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touchLeft;
     const rightKey =
       this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touchRight;
 
-    const targetSteer = (leftKey ? 1 : 0) - (rightKey ? 1 : 0);
-    // Smooth steering response so keyboard/touch taps feel natural and progressive
-    const rate = targetSteer !== 0 ? 7.5 : 10.5;
+    const digitalSteer = (leftKey ? 1 : 0) - (rightKey ? 1 : 0);
+    const targetSteer =
+      digitalSteer !== 0
+        ? digitalSteer
+        : this.isTouchCapable && this.steerMode === 'gyro'
+          ? this.gyroSteer
+          : 0;
+
+    const rate = targetSteer !== 0 ? 9.5 : 11.5;
     const alpha = Math.min(1, rate * dt);
     this.steerSmooth += (targetSteer - this.steerSmooth) * alpha;
     if (Math.abs(this.steerSmooth) < 0.005 && targetSteer === 0) {
@@ -130,5 +213,8 @@ export class InputManager {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
+    if (this.gyroReady) {
+      window.removeEventListener('deviceorientation', this.handleDeviceOrientation);
+    }
   }
 }

@@ -445,7 +445,7 @@ kbd {
 
 #minimap-canvas {
   display: block;
-  width: 140px;
+  width: 96px;
   height: 140px;
 }
 
@@ -770,6 +770,10 @@ kbd {
 }
 
 /* Mobile Touch Controls */
+.mobile-only-btn {
+  display: none;
+}
+
 .touch-controls {
   position: fixed;
   inset: 0;
@@ -779,6 +783,36 @@ kbd {
 
 .touch-controls.visible {
   display: block;
+}
+
+.touch-gyro-left {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(14px, env(safe-area-inset-left));
+  display: none;
+  pointer-events: auto;
+}
+
+.touch-controls.gyro-mode .touch-left,
+.touch-controls.gyro-mode #touch-brake-btn {
+  display: none;
+}
+
+.touch-controls.gyro-mode .touch-gyro-left {
+  display: block;
+}
+
+.touch-controls.gyro-mode .gyro-pedal,
+.touch-controls.gyro-mode #touch-throttle-btn {
+  width: 74px;
+  height: 82px;
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .mobile-only-btn {
+    display: inline-block;
+  }
 }
 
 .touch-left {
@@ -988,8 +1022,8 @@ kbd {
   }
 
   #minimap-canvas {
-    width: 82px;
-    height: 82px;
+    width: 60px;
+    height: 88px;
   }
 
   .gt-cluster {

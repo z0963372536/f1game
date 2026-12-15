@@ -27,6 +27,8 @@ const btnExportGlb = document.getElementById('btn-export-glb')!;
 const exportStatus = document.getElementById('export-status')!;
 const btnCamera = document.getElementById('btn-camera')!;
 const btnAudio = document.getElementById('btn-audio')!;
+const btnSteerMode = document.getElementById('btn-steer-mode')!;
+const steerLabel = document.getElementById('hud-steer-label')!;
 const btnReset = document.getElementById('btn-reset')!;
 
 // 1. Renderer
@@ -148,6 +150,24 @@ btnAudio.addEventListener('click', () => {
   hud.setAudioLabel(sound.isMuted());
 });
 
+btnSteerMode.addEventListener('click', async () => {
+  if (input.getSteerMode() === 'gyro') {
+    input.setSteerMode('buttons');
+    steerLabel.textContent = '按鍵';
+    hud.showToast('轉向模式：虛擬按鍵', 1500);
+  } else {
+    const granted = await input.requestGyroPermission();
+    if (granted) {
+      input.setSteerMode('gyro');
+      steerLabel.textContent = '體感';
+      hud.showToast('轉向模式：陀螺儀（左煞車／右油門）', 1800);
+    } else {
+      steerLabel.textContent = '按鍵';
+      hud.showToast('未取得體感權限，維持虛擬按鍵', 1800);
+    }
+  }
+});
+
 btnExportGlb.addEventListener('click', async () => {
   exportStatus.textContent = '正在產生 Ferrari F1 3D 模型 (.glb)...';
   try {
@@ -158,8 +178,12 @@ btnExportGlb.addEventListener('click', async () => {
   }
 });
 
-const startCountdown = () => {
+const startCountdown = async () => {
   sound.init();
+  const granted = await input.requestGyroPermission();
+  if (!granted && input.getSteerMode() === 'buttons') {
+    steerLabel.textContent = '按鍵';
+  }
   menuOverlay.classList.add('hidden');
   hudEl.classList.remove('hidden');
   physics.resetToStart();

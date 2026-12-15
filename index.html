@@ -115,6 +115,9 @@
           <button id="btn-audio" class="hud-btn" title="音效開關">
             音效: <span id="hud-audio-label">ON</span>
           </button>
+          <button id="btn-steer-mode" class="hud-btn mobile-only-btn" title="切換轉向方式">
+            轉向: <span id="hud-steer-label">體感</span>
+          </button>
           <button id="btn-reset" class="hud-btn" title="重置賽車 (R)">重置</button>
         </div>
 
@@ -122,7 +125,7 @@
 
         <!-- Top Right: Minimap -->
         <div class="hud-panel minimap-panel">
-          <canvas id="minimap-canvas" width="168" height="168"></canvas>
+          <canvas id="minimap-canvas" width="120" height="176"></canvas>
         </div>
 
         <!-- Bottom GT-Style Telemetry Cluster (matching screenshot) -->
@@ -235,6 +238,11 @@
           <div class="touch-left">
             <button id="touch-left-btn" class="touch-btn steer-btn" aria-label="左轉">◀</button>
             <button id="touch-right-btn" class="touch-btn steer-btn" aria-label="右轉">▶</button>
+          </div>
+          <div class="touch-gyro-left">
+            <button id="touch-gyro-brake-btn" class="touch-btn pedal-btn brake gyro-pedal" aria-label="煞車">
+              <span>BRAKE</span>
+            </button>
           </div>
           <div class="touch-right">
             <button id="touch-brake-btn" class="touch-btn pedal-btn brake" aria-label="煞車">
