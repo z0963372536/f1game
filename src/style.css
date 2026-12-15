@@ -844,23 +844,152 @@ kbd {
   background: rgba(34, 197, 94, 0.45);
 }
 
-@media (max-width: 768px) {
-  .controls-grid {
-    grid-template-columns: 1fr;
+/* Portrait Rotate Prompt */
+.rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(7, 9, 13, 0.94);
+  backdrop-filter: blur(10px);
+  text-align: center;
+}
+
+.rotate-card {
+  max-width: 300px;
+  padding: 24px 20px;
+  background: rgba(16, 18, 25, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 3px solid var(--ferrari-red);
+  border-radius: 16px;
+}
+
+.rotate-icon {
+  font-size: 44px;
+  margin-bottom: 12px;
+  display: inline-block;
+  animation: rotateHint 1.8s ease-in-out infinite;
+}
+
+@keyframes rotateHint {
+  0%, 20% {
+    transform: rotate(0deg);
+  }
+  55%, 80% {
+    transform: rotate(90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.rotate-card h2 {
+  font-size: 19px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.rotate-card p {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+@media (pointer: coarse) and (orientation: portrait),
+  (max-width: 640px) and (orientation: portrait) {
+  .rotate-overlay {
+    display: flex;
+  }
+}
+
+/* Mobile & Landscape Touch Layout (prevents overlapping on 667px-932px phones) */
+@media (max-width: 960px), (max-height: 520px) {
+  .overlay {
+    align-items: flex-start;
+    overflow-y: auto;
+    padding: 10px;
   }
 
-  .timing-panel {
-    min-width: 146px;
+  .menu-card {
+    padding: 16px 18px 14px;
+    margin: auto 0;
+  }
+
+  .controls-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .control-box {
     padding: 8px 10px;
   }
 
+  .control-box ul {
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .timing-panel {
+    top: max(6px, env(safe-area-inset-top));
+    left: max(6px, env(safe-area-inset-left));
+    min-width: 124px;
+    padding: 6px 8px;
+  }
+
   .lap-time-main {
-    font-size: 17px;
+    font-size: 15px;
+  }
+
+  .lap-delta {
+    font-size: 10px;
+    padding: 1px 4px;
+  }
+
+  .lap-sub-row {
+    font-size: 10px;
+  }
+
+  .sector-row {
+    margin-top: 4px;
+    padding-top: 4px;
+    gap: 4px;
+  }
+
+  .sec-box {
+    font-size: 9px;
+  }
+
+  .sec-box b {
+    font-size: 10px;
+  }
+
+  .hud-top-actions {
+    top: max(6px, env(safe-area-inset-top));
+    gap: 4px;
+  }
+
+  .hud-btn {
+    padding: 5px 8px;
+    font-size: 10px;
+  }
+
+  .minimap-panel {
+    top: max(6px, env(safe-area-inset-top));
+    right: max(6px, env(safe-area-inset-right));
+    padding: 4px;
   }
 
   #minimap-canvas {
-    width: 102px;
-    height: 102px;
+    width: 82px;
+    height: 82px;
+  }
+
+  .gt-cluster {
+    bottom: max(4px, env(safe-area-inset-bottom));
   }
 
   .gt-tire-widget {
@@ -868,17 +997,31 @@ kbd {
   }
 
   .gt-main-dash {
-    transform: scale(0.56);
+    transform: scale(0.5);
     transform-origin: bottom center;
   }
 
-  .hud-top-actions {
-    top: max(8px, env(safe-area-inset-top));
-    gap: 5px;
+  .touch-left {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    left: max(10px, env(safe-area-inset-left));
+    gap: 8px;
   }
 
-  .hud-btn {
-    padding: 6px 8px;
+  .touch-right {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    right: max(10px, env(safe-area-inset-right));
+    gap: 8px;
+  }
+
+  .steer-btn {
+    width: 58px;
+    height: 58px;
+    font-size: 20px;
+  }
+
+  .pedal-btn {
+    width: 56px;
+    height: 74px;
     font-size: 11px;
   }
 }
