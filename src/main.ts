@@ -29,6 +29,7 @@ const btnCamera = document.getElementById('btn-camera')!;
 const btnAudio = document.getElementById('btn-audio')!;
 const btnSteerMode = document.getElementById('btn-steer-mode')!;
 const steerLabel = document.getElementById('hud-steer-label')!;
+const btnFullscreen = document.getElementById('btn-fullscreen')!;
 const btnReset = document.getElementById('btn-reset')!;
 
 // 1. Renderer
@@ -178,8 +179,37 @@ btnExportGlb.addEventListener('click', async () => {
   }
 });
 
+const tryEnterFullscreen = async () => {
+  const el = document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void>;
+  };
+  try {
+    if (!document.fullscreenElement) {
+      if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else if (el.webkitRequestFullscreen) {
+        await el.webkitRequestFullscreen();
+      }
+    }
+  } catch {
+    // Ignored on browsers like iOS Safari that restrict Fullscreen API
+  }
+};
+
+btnFullscreen.addEventListener('click', async () => {
+  if (document.fullscreenElement) {
+    await document.exitFullscreen().catch(() => {});
+  } else {
+    await tryEnterFullscreen();
+  }
+});
+
 const startCountdown = async () => {
   sound.init();
+  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  if (isTouch) {
+    void tryEnterFullscreen();
+  }
   const granted = await input.requestGyroPermission();
   if (!granted && input.getSteerMode() === 'buttons') {
     steerLabel.textContent = '按鍵';

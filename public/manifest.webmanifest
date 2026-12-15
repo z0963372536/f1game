@@ -1,0 +1,9 @@
+{
+  "name": "APEX GP — 3D F1 Time Trial",
+  "short_name": "APEX GP",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#07090d",
+  "theme_color": "#dc0000"
+}
