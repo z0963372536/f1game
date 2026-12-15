@@ -1035,8 +1035,38 @@ kbd {
   }
 
   .gt-main-dash {
-    transform: scale(0.5);
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 8px;
+    transform: scale(0.78);
     transform-origin: bottom center;
+  }
+
+  .gt-top-trapezoid {
+    width: 224px;
+    padding: 7px 18px 5px;
+  }
+
+  .gt-speed-num {
+    font-size: 24px;
+  }
+
+  .gt-trap-gear {
+    font-size: 28px;
+  }
+
+  .gt-dial-wrap,
+  .gt-mfd {
+    display: none;
+  }
+
+  .gt-lower-row {
+    gap: 8px;
+  }
+
+  .gt-vbar-track {
+    height: 48px;
+    width: 8px;
   }
 
   .touch-left {
