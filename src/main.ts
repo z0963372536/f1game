@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { createGameTextures, createMountainHorizon, createSkyAndEnvironment } from './graphics/textures';
-import { createF1Car, exportCarToGLB } from './graphics/f1Car';
+import { createF1Car } from './graphics/f1Car';
 import { createF1Track } from './graphics/track';
 import { ParticleSystem } from './graphics/particles';
 import { CarPhysics } from './physics/carPhysics';
@@ -23,8 +23,6 @@ document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive:
 const menuOverlay = document.getElementById('menu-overlay')!;
 const hudEl = document.getElementById('hud')!;
 const btnStart = document.getElementById('btn-start')!;
-const btnExportGlb = document.getElementById('btn-export-glb')!;
-const exportStatus = document.getElementById('export-status')!;
 const btnCamera = document.getElementById('btn-camera')!;
 const btnAudio = document.getElementById('btn-audio')!;
 const btnSteerMode = document.getElementById('btn-steer-mode')!;
@@ -169,15 +167,16 @@ btnSteerMode.addEventListener('click', async () => {
   }
 });
 
-btnExportGlb.addEventListener('click', async () => {
-  exportStatus.textContent = '正在產生 Ferrari F1 3D 模型 (.glb)...';
-  try {
-    await exportCarToGLB(car.root);
-    exportStatus.textContent = '已匯出 ferrari_f1_car.glb！';
-  } catch (err) {
-    exportStatus.textContent = `匯出失敗: ${String(err)}`;
-  }
-});
+const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+const isStandalone =
+  (window.navigator as unknown as { standalone?: boolean }).standalone === true ||
+  window.matchMedia('(display-mode: standalone)').matches ||
+  window.matchMedia('(display-mode: fullscreen)').matches;
+
+const iosTipEl = document.getElementById('ios-fullscreen-tip');
+if (iosTipEl && isIOS && !isStandalone) {
+  iosTipEl.classList.remove('hidden');
+}
 
 const tryEnterFullscreen = async () => {
   const el = document.documentElement as HTMLElement & {
@@ -197,6 +196,10 @@ const tryEnterFullscreen = async () => {
 };
 
 btnFullscreen.addEventListener('click', async () => {
+  if (isIOS && !isStandalone) {
+    hud.showToast('iPhone 請點 Safari 分享 ↑ → 加入主畫面，即可全螢幕遊玩', 3400);
+    return;
+  }
   if (document.fullscreenElement) {
     await document.exitFullscreen().catch(() => {});
   } else {

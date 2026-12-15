@@ -215,6 +215,18 @@ kbd {
   text-decoration: underline;
 }
 
+.ios-tip {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #e0f2fe;
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+
 /* Starting Lights */
 #lights-overlay {
   position: fixed;
@@ -578,11 +590,12 @@ kbd {
 }
 
 .gt-speed-num {
-  font-family: 'Consolas', 'SF Mono', monospace;
-  font-size: 30px;
-  font-weight: 800;
+  font-family: 'Arial Black', 'Segoe UI', system-ui, sans-serif;
+  font-size: 32px;
+  font-weight: 900;
   line-height: 0.95;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
+  transform: scaleX(1.12);
   color: #f8fafc;
   font-variant-numeric: tabular-nums;
 }
@@ -601,12 +614,13 @@ kbd {
 }
 
 .gt-trap-gear {
-  font-family: 'Consolas', 'SF Mono', monospace;
-  font-size: 36px;
+  font-family: 'Arial Black', 'Segoe UI', system-ui, sans-serif;
+  font-size: 38px;
   font-weight: 900;
   line-height: 1;
+  transform: scaleX(1.12);
   color: #ffffff;
-  min-width: 28px;
+  min-width: 30px;
   text-align: center;
 }
 
@@ -944,6 +958,10 @@ kbd {
   }
 }
 
+.mobile-cluster {
+  display: none;
+}
+
 /* Mobile & Landscape Touch Layout (prevents overlapping on 667px-932px phones) */
 @media (max-width: 960px), (max-height: 520px) {
   .overlay {
@@ -1028,46 +1046,18 @@ kbd {
   }
 
   .gt-cluster {
+    display: none;
+  }
+
+  .mobile-cluster {
+    display: block;
+    position: fixed;
     bottom: max(4px, env(safe-area-inset-bottom));
-  }
-
-  .gt-tire-widget {
-    display: none;
-  }
-
-  .gt-main-dash {
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 8px;
-    transform: scale(0.78);
-    transform-origin: bottom center;
-  }
-
-  .gt-top-trapezoid {
-    width: 224px;
-    padding: 7px 18px 5px;
-  }
-
-  .gt-speed-num {
-    font-size: 24px;
-  }
-
-  .gt-trap-gear {
-    font-size: 28px;
-  }
-
-  .gt-dial-wrap,
-  .gt-mfd {
-    display: none;
-  }
-
-  .gt-lower-row {
-    gap: 8px;
-  }
-
-  .gt-vbar-track {
-    height: 48px;
-    width: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(360px, calc(100vw - 180px));
+    height: auto;
+    pointer-events: none;
   }
 
   .touch-left {

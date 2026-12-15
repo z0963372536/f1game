@@ -55,6 +55,8 @@ export class HudManager {
   private tachCtx = this.tachCanvas.getContext('2d')!;
   private mfdCanvas = document.getElementById('mfd-canvas') as HTMLCanvasElement;
   private mfdCtx = this.mfdCanvas.getContext('2d')!;
+  private mobileClusterCanvas = document.getElementById('mobile-cluster-canvas') as HTMLCanvasElement;
+  private mobileClusterCtx = this.mobileClusterCanvas.getContext('2d')!;
 
   private lightsOverlay = document.getElementById('lights-overlay')!;
   private lightsText = document.getElementById('lights-text')!;
@@ -226,6 +228,7 @@ export class HudManager {
     this.drawSpeedometer(t.speedKmh, t.fuelPercent, t.brake);
     this.drawTachometer(rpmNorm, t.throttle);
     this.drawMFD(totalG, t.throttle);
+    this.drawMobileCluster(t, rpmNorm);
     this.drawMinimap(t);
   }
 
@@ -464,6 +467,168 @@ export class HudManager {
     ctx.textAlign = 'center';
     ctx.fillText('LOW', 20, h - 6);
     ctx.fillText('HIGH', w - 20, h - 6);
+  }
+
+  private drawMobileCluster(t: TelemetryState, rpmNorm: number) {
+    const ctx = this.mobileClusterCtx;
+    const w = this.mobileClusterCanvas.width;
+    const h = this.mobileClusterCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const arcCx = 66;
+    const arcCy = 66;
+    const arcR = 54;
+    const stripEndX = w - 24;
+    const topY = arcCy - arcR; // 12
+    const innerR = 32;
+    const stripBotY = arcCy - innerR; // 34
+
+    // 1. Left-Arc + Top-Horizontal RPM Track (Mustang Track Mode style)
+    const drawRail = (r: number, yVal: number) => {
+      ctx.beginPath();
+      ctx.arc(arcCx, arcCy, r, Math.PI * 0.72, Math.PI * 1.5);
+      ctx.lineTo(stripEndX, yVal);
+      ctx.strokeStyle = 'rgba(239, 35, 35, 0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    };
+    drawRail(arcR, topY);
+    drawRail(innerR, stripBotY);
+
+    // Progressive RPM color fill: blue (low) -> white (mid) -> amber -> red (approaching shift)
+    const arcFrac = 0.25; // 0..3.25k on left arc, 3.25k..13k on horizontal bar
+    const midR = (arcR + innerR) * 0.5;
+    const bandW = arcR - innerR - 3;
+
+    const fillArcNorm = Math.min(1, rpmNorm / arcFrac);
+    if (fillArcNorm > 0) {
+      const a0 = Math.PI * 0.72;
+      const a1 = a0 + (Math.PI * 1.5 - a0) * fillArcNorm;
+      ctx.beginPath();
+      ctx.arc(arcCx, arcCy, midR, a0, a1);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+      ctx.lineWidth = bandW;
+      ctx.stroke();
+    }
+    if (rpmNorm > arcFrac) {
+      const barFrac = (rpmNorm - arcFrac) / (1 - arcFrac);
+      const fillX = arcCx + (stripEndX - arcCx) * barFrac;
+      const grad = ctx.createLinearGradient(arcCx, 0, stripEndX, 0);
+      grad.addColorStop(0.0, 'rgba(56, 189, 248, 0.70)');
+      grad.addColorStop(0.55, 'rgba(224, 242, 254, 0.85)');
+      grad.addColorStop(0.75, 'rgba(251, 146, 60, 0.90)');
+      grad.addColorStop(0.92, 'rgba(239, 35, 35, 0.96)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(arcCx, topY + 1.5, fillX - arcCx, bandW);
+    }
+
+    // RPM Ticks & Numbers (0..13)
+    ctx.font = 'bold 9.5px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let k = 0; k <= 13; k++) {
+      const frac = k / 13;
+      const isRedline = k >= 11;
+      if (frac <= arcFrac) {
+        const a = Math.PI * 0.72 + (frac / arcFrac) * (Math.PI * 1.5 - Math.PI * 0.72);
+        ctx.beginPath();
+        ctx.moveTo(arcCx + Math.cos(a) * (arcR - 7), arcCy + Math.sin(a) * (arcR - 7));
+        ctx.lineTo(arcCx + Math.cos(a) * (arcR - 1), arcCy + Math.sin(a) * (arcR - 1));
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(String(k), arcCx + Math.cos(a) * (arcR - 14), arcCy + Math.sin(a) * (arcR - 14));
+      } else {
+        const x = arcCx + ((frac - arcFrac) / (1 - arcFrac)) * (stripEndX - arcCx);
+        ctx.beginPath();
+        ctx.moveTo(x, topY + 1);
+        ctx.lineTo(x, isRedline ? stripBotY - 1 : topY + 6);
+        ctx.strokeStyle = isRedline ? '#ef4444' : '#ffffff';
+        ctx.lineWidth = isRedline ? 1.8 : 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = isRedline ? '#fca5a5' : '#f8fafc';
+        ctx.fillText(String(k), x, topY + 14);
+      }
+    }
+
+    // Crisp White RPM Pointer Needle
+    if (rpmNorm <= arcFrac) {
+      const a = Math.PI * 0.72 + (rpmNorm / arcFrac) * (Math.PI * 1.5 - Math.PI * 0.72);
+      ctx.beginPath();
+      ctx.moveTo(arcCx + Math.cos(a) * innerR, arcCy + Math.sin(a) * innerR);
+      ctx.lineTo(arcCx + Math.cos(a) * arcR, arcCy + Math.sin(a) * arcR);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    } else {
+      const x = arcCx + ((rpmNorm - arcFrac) / (1 - arcFrac)) * (stripEndX - arcCx);
+      ctx.beginPath();
+      ctx.moveTo(x, topY);
+      ctx.lineTo(x, stripBotY);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.8)';
+    ctx.font = '8px sans-serif';
+    ctx.fillText('RPM x1000', arcCx + 10, arcCy + 16);
+
+    // 2. Frameless Center/Right Digital Speed + Gear + Fuel Readout
+    const centerX = 252;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 6;
+
+    // Wide & Bold Digital Speed
+    ctx.save();
+    ctx.translate(centerX - 14, 75);
+    ctx.scale(1.22, 1.0);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 38px "Arial Black", "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(String(Math.round(t.speedKmh)), 0, 0);
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
+    ctx.font = '900 10px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('KM/H', centerX - 8, 83);
+
+    // Wide & Bold Gear (colored amber/red near shift)
+    ctx.save();
+    ctx.translate(centerX + 56, 75);
+    ctx.scale(1.22, 1.0);
+    ctx.fillStyle = rpmNorm > 0.88 ? '#ef4444' : '#fbbf24';
+    ctx.font = '900 38px "Arial Black", "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(t.gear === 0 ? 'R' : String(t.gear), 0, 0);
+    ctx.restore();
+
+    // Gear strip (R 1 2 3 4 5 6 7 8)
+    const gears = ['R', '1', '2', '3', '4', '5', '6', '7', '8'];
+    const curG = t.gear === 0 ? 'R' : String(t.gear);
+    ctx.font = 'bold 10px monospace';
+    gears.forEach((g, idx) => {
+      const gx = centerX - 42 + idx * 16;
+      ctx.fillStyle = g === curG ? '#fbbf24' : 'rgba(255,255,255,0.38)';
+      ctx.fillText(g, gx, 112);
+    });
+
+    // Brake (!) & Fuel %
+    if (t.brake > 0.1) {
+      ctx.fillStyle = '#ef4444';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('(!)', centerX - 72, 102);
+    }
+    ctx.fillStyle = t.fuelPercent < 18 ? '#ef4444' : '#cbd5e1';
+    ctx.font = 'bold 9.5px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`FUEL ${Math.round(t.fuelPercent)}%`, centerX + 106, 76);
+
+    ctx.shadowBlur = 0;
   }
 
   private drawMinimap(t: TelemetryState) {

@@ -60,15 +60,16 @@
 
           <div class="menu-actions">
             <button id="btn-start" class="btn-primary">開始計時賽</button>
-            <button id="btn-export-glb" class="btn-secondary">匯出賽車 3D 模型 (.glb)</button>
           </div>
-          <p id="export-status" class="export-status"></p>
           <p class="menu-credits">
             3D Models:
             F1 (<a href="https://sketchfab.com/LuizZed36" target="_blank" rel="noopener noreferrer">LuizZed36</a>) ·
             Tree 1 (<a href="https://sketchfab.com/danielpetrov" target="_blank" rel="noopener noreferrer">Daniel</a>) ·
             Tree 2 (<a href="https://sketchfab.com/denoises" target="_blank" rel="noopener noreferrer">denoises</a>)
           </p>
+          <div id="ios-fullscreen-tip" class="ios-tip hidden">
+            📱 <strong>iPhone 全螢幕教學：</strong>點擊 Safari 底部「分享 ↑」→「加入主畫面」，從桌面圖示開啟即可隱藏網址列全螢幕遊玩！
+          </div>
         </div>
       </div>
 
@@ -237,6 +238,9 @@
             </div>
           </div>
         </div>
+
+        <!-- Mobile Digital Cluster (shown only on mobile) -->
+        <canvas id="mobile-cluster-canvas" class="mobile-cluster" width="460" height="128"></canvas>
 
         <!-- Mobile Touch Controls -->
         <div id="touch-controls" class="touch-controls">
