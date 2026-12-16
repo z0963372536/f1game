@@ -175,6 +175,66 @@ function getTrackControlPoints(trackId: TrackId): THREE.Vector3[] {
     ];
   }
 
+  if (trackId === 'suzuka') {
+    // Suzuka Figure-8 GP (~5.2km, Hard): Iconic Figure-8 Overpass, S-Curves, Degner, Spoon & 130R
+    return [
+      new THREE.Vector3(0, 0, -240),
+      new THREE.Vector3(0, 0, 235),
+      new THREE.Vector3(55, 0.5, 340),
+      new THREE.Vector3(125, 0.5, 305),
+      new THREE.Vector3(135, 0.5, 220),
+      new THREE.Vector3(195, 0.5, 195),
+      new THREE.Vector3(210, 0.5, 125),
+      new THREE.Vector3(265, 0.5, 95),
+      new THREE.Vector3(285, 0.2, 35),
+      new THREE.Vector3(375, 0.0, -35),
+      new THREE.Vector3(470, 0.0, -105), // Underpass
+      new THREE.Vector3(555, 1.5, -180), // Degner 1
+      new THREE.Vector3(625, 3.0, -135), // Degner 2
+      new THREE.Vector3(695, 4.5, -225), // Hairpin entry
+      new THREE.Vector3(650, 5.5, -310), // Hairpin exit
+      new THREE.Vector3(775, 8.5, -450), // 200R
+      new THREE.Vector3(880, 10.5, -515), // Spoon entry
+      new THREE.Vector3(835, 11.5, -605), // Spoon exit
+      new THREE.Vector3(745, 11.8, -485), // Smooth transition out of Spoon
+      new THREE.Vector3(660, 12.0, -370), // Back straight
+      new THREE.Vector3(470, 12.0, -105), // Overpass bridge (12m above underpass)
+      new THREE.Vector3(375, 7.0, -15),  // 130R
+      new THREE.Vector3(235, 2.5, -175), // Casio Triangle entry
+      new THREE.Vector3(145, 1.0, -235),
+      new THREE.Vector3(55, 0.5, -310),
+      new THREE.Vector3(-14, 0.0, -350)
+    ];
+  }
+
+  if (trackId === 'silverstone') {
+    // Silverstone GP (~4.5km, Medium-Hard): High-speed Maggots-Becketts-Chapel & Hangar Straight
+    return [
+      new THREE.Vector3(0, 0, -240),
+      new THREE.Vector3(0, 0.5, 230),
+      new THREE.Vector3(38, 1.0, 325),
+      new THREE.Vector3(125, 1.5, 345),
+      new THREE.Vector3(195, 2.0, 275),
+      new THREE.Vector3(155, 2.0, 190),
+      new THREE.Vector3(235, 2.5, 130),
+      new THREE.Vector3(395, 3.0, 185),
+      new THREE.Vector3(520, 3.5, 240),
+      new THREE.Vector3(590, 3.0, 170),
+      new THREE.Vector3(545, 2.5, 70),
+      new THREE.Vector3(610, 2.0, -25),
+      new THREE.Vector3(685, 2.0, -135),  // Copse
+      new THREE.Vector3(625, 3.0, -245),  // Maggots
+      new THREE.Vector3(685, 4.0, -335),  // Becketts
+      new THREE.Vector3(595, 4.5, -415),  // Chapel
+      new THREE.Vector3(515, 4.0, -360),
+      new THREE.Vector3(345, 3.0, -445),  // Hangar Straight
+      new THREE.Vector3(165, 2.0, -490),
+      new THREE.Vector3(55, 1.5, -455),   // Stowe
+      new THREE.Vector3(35, 0.5, -355),   // Vale / Club
+      new THREE.Vector3(-12, 0.0, -350)
+    ];
+  }
+
   // Autodromo Corsa (~3.4km, Easy-Medium): Monza-inspired Temple of Speed
   return [
     new THREE.Vector3(0, 0, -240),
@@ -206,7 +266,7 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
   const controlPoints = getTrackControlPoints(trackId);
 
   const curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.45);
-  const sampleCount = 1080;
+  const sampleCount = trackId === 'suzuka' ? 1240 : 1080;
   const totalLength = curve.getLength();
   const rawPoints = curve.getSpacedPoints(sampleCount);
 
@@ -269,13 +329,19 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
   );
   const runoffMat =
     trackId === 'night'
-      ? new THREE.MeshStandardMaterial({ color: 0x242936, roughness: 0.85, metalness: 0.06 })
+      ? new THREE.MeshStandardMaterial({
+          color: 0x242936,
+          roughness: 0.85,
+          metalness: 0.06,
+          side: THREE.DoubleSide
+        })
       : new THREE.MeshStandardMaterial({
           map: textures.gravelMap,
           bumpMap: textures.gravelBump,
           bumpScale: 0.09,
           roughness: 0.94,
-          metalness: 0.02
+          metalness: 0.02,
+          side: THREE.DoubleSide
         });
   const runoff = new THREE.Mesh(runoffGeo, runoffMat);
   runoff.receiveShadow = true;
@@ -290,7 +356,8 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
     bumpScale: 0.035,
     roughness: 0.94,
     metalness: 0.02,
-    envMapIntensity: 0.55
+    envMapIntensity: 0.55,
+    side: THREE.DoubleSide
   });
   const asphalt = new THREE.Mesh(asphaltGeo, asphaltMat);
   asphalt.receiveShadow = true;
@@ -310,7 +377,8 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
   const curbMat = new THREE.MeshStandardMaterial({
     map: textures.curbMap,
     roughness: 0.7,
-    metalness: 0.05
+    metalness: 0.05,
+    side: THREE.DoubleSide
   });
   const leftCurbGeo = buildRibbonGeometry(samples, () => -(halfW + 1.3), () => -halfW + 0.05, 0.02, 2.5);
   const rightCurbGeo = buildRibbonGeometry(samples, () => halfW - 0.05, () => halfW + 1.3, 0.02, 2.5);
@@ -912,8 +980,8 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
       const fixedMats = rawMats.map((m) => {
         const mat = m.clone() as THREE.MeshStandardMaterial;
         mat.metalness = 0.0;
-        mat.roughness = 0.88;
-        mat.envMapIntensity = 0.55;
+        mat.roughness = 0.9;
+        mat.envMapIntensity = 0.35;
         mat.vertexColors = false;
         if (!mat.map && mat.color.r + mat.color.g + mat.color.b < 0.25) {
           mat.color.setHex(0x3a5a32);

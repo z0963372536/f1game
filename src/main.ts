@@ -158,6 +158,24 @@ const switchTrack = (trackId: TrackId) => {
     sunLight.intensity = 2.05;
     sunDir.set(0.45, 0.65, -0.58).normalize();
     bloomPass.strength = 0.20;
+  } else if (trackId === 'suzuka') {
+    scene.fog = new THREE.FogExp2(0xd8c3b4, 0.00065);
+    hemiLight.color.setHex(0xc2d8f2);
+    hemiLight.groundColor.setHex(0x665e55);
+    hemiLight.intensity = 0.98;
+    sunLight.color.setHex(0xffeacc);
+    sunLight.intensity = 1.9;
+    sunDir.set(0.55, 0.36, -0.75).normalize();
+    bloomPass.strength = 0.24;
+  } else if (trackId === 'silverstone') {
+    scene.fog = new THREE.FogExp2(0xbecbd6, 0.00068);
+    hemiLight.color.setHex(0xd4e2f0);
+    hemiLight.groundColor.setHex(0x5b6654);
+    hemiLight.intensity = 1.1;
+    sunLight.color.setHex(0xfff8eb);
+    sunLight.intensity = 1.65;
+    sunDir.set(0.35, 0.58, -0.72).normalize();
+    bloomPass.strength = 0.18;
   } else {
     scene.fog = new THREE.FogExp2(0xc7b5a6, 0.00075);
     hemiLight.color.setHex(0xb8d5ff);

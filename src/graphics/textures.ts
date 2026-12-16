@@ -300,16 +300,38 @@ export function createSkyAndEnvironment(
             cloudOpacity: 0.78,
             envIntensity: 1.38
           }
-        : {
-            sunDir: new THREE.Vector3(0.62, 0.28, -0.73).normalize(),
-            topColor: 0x163868,
-            midColor: 0x4c7eb5,
-            horizonColor: 0xebb588,
-            sunColor: 0xfff1d0,
-            sunGlow: 0.42,
-            cloudOpacity: 0.72,
-            envIntensity: 1.35
-          };
+        : trackId === 'suzuka'
+          ? {
+              sunDir: new THREE.Vector3(0.55, 0.36, -0.75).normalize(),
+              topColor: 0x1c4578,
+              midColor: 0x5c8dc2,
+              horizonColor: 0xf2c8a2,
+              sunColor: 0xffeacc,
+              sunGlow: 0.40,
+              cloudOpacity: 0.65,
+              envIntensity: 1.32
+            }
+          : trackId === 'silverstone'
+            ? {
+                sunDir: new THREE.Vector3(0.35, 0.58, -0.72).normalize(),
+                topColor: 0x2d537a,
+                midColor: 0x6f94b5,
+                horizonColor: 0xd0dce8,
+                sunColor: 0xfff8eb,
+                sunGlow: 0.28,
+                cloudOpacity: 0.85,
+                envIntensity: 1.25
+              }
+            : {
+                sunDir: new THREE.Vector3(0.62, 0.28, -0.73).normalize(),
+                topColor: 0x163868,
+                midColor: 0x4c7eb5,
+                horizonColor: 0xebb588,
+                sunColor: 0xfff1d0,
+                sunGlow: 0.42,
+                cloudOpacity: 0.72,
+                envIntensity: 1.35
+              };
 
   const skyGeo = new THREE.SphereGeometry(3400, 48, 32);
   const skyMat = new THREE.ShaderMaterial({
