@@ -235,6 +235,43 @@ function getTrackControlPoints(trackId: TrackId): THREE.Vector3[] {
     ];
   }
 
+  if (trackId === 'cota') {
+    // Circuit of the Americas (~5.5km, Medium-Hard): Uphill Turn 1, Esses, Long Back Straight & Stadium
+    return [
+      new THREE.Vector3(0, 0.2, -220),
+      new THREE.Vector3(0, 0.2, -50),
+      new THREE.Vector3(0, 11.0, 150),
+      new THREE.Vector3(0, 20.0, 250),     // Iconic steep uphill Turn 1
+      new THREE.Vector3(-42, 18.5, 310),
+      new THREE.Vector3(-92, 13.5, 240),   // Turn 2 downhill
+      new THREE.Vector3(-135, 9.5, 180),   // Esses 3-6
+      new THREE.Vector3(-195, 7.0, 175),
+      new THREE.Vector3(-215, 5.0, 110),
+      new THREE.Vector3(-280, 4.0, 95),
+      new THREE.Vector3(-300, 3.0, 25),
+      new THREE.Vector3(-370, 2.0, -25),   // Turns 7-10
+      new THREE.Vector3(-400, 2.0, -100),
+      new THREE.Vector3(-470, 3.0, -135),
+      new THREE.Vector3(-525, 4.0, -225),
+      new THREE.Vector3(-575, 5.0, -355),
+      new THREE.Vector3(-605, 4.0, -435),  // Turn 11 Hairpin
+      new THREE.Vector3(-530, 3.0, -430),
+      new THREE.Vector3(-360, 2.0, -305),  // Long Back Straight
+      new THREE.Vector3(-185, 1.0, -185),
+      new THREE.Vector3(-125, 1.0, -140),  // Turn 12 braking
+      new THREE.Vector3(-185, 2.0, -80),   // Stadium 13-16
+      new THREE.Vector3(-245, 3.0, -105),
+      new THREE.Vector3(-205, 3.0, -175),
+      new THREE.Vector3(-165, 2.0, -235),
+      new THREE.Vector3(-235, 1.0, -275),
+      new THREE.Vector3(-245, 0.5, -365),  // Turns 17-18 sweeper
+      new THREE.Vector3(-175, 0.5, -435),
+      new THREE.Vector3(-85, 0.0, -455),   // Turns 19-20
+      new THREE.Vector3(-25, 0.0, -370),
+      new THREE.Vector3(-8, 0.0, -310)
+    ];
+  }
+
   // Autodromo Corsa (~3.4km, Easy-Medium): Monza-inspired Temple of Speed
   return [
     new THREE.Vector3(0, 0, -240),
@@ -266,9 +303,12 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
   const controlPoints = getTrackControlPoints(trackId);
 
   const curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.45);
-  const sampleCount = trackId === 'suzuka' ? 1240 : 1080;
+  const sampleCount = trackId === 'suzuka' || trackId === 'cota' ? 1240 : 1080;
   const totalLength = curve.getLength();
   const rawPoints = curve.getSpacedPoints(sampleCount);
+  for (const pt of rawPoints) {
+    if (pt.y < 0.05) pt.y = 0.05;
+  }
 
   const samples: TrackSample[] = [];
   let accumDist = 0;
@@ -983,6 +1023,9 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
         mat.roughness = 0.9;
         mat.envMapIntensity = 0.35;
         mat.vertexColors = false;
+        if (srcMesh.name.toLowerCase().includes('leaves')) {
+          mat.color.setHex(0x4a6f3a);
+        }
         if (!mat.map && mat.color.r + mat.color.g + mat.color.b < 0.25) {
           mat.color.setHex(0x3a5a32);
         }

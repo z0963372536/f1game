@@ -322,7 +322,18 @@ export function createSkyAndEnvironment(
                 cloudOpacity: 0.85,
                 envIntensity: 1.25
               }
-            : {
+            : trackId === 'cota'
+              ? {
+                  sunDir: new THREE.Vector3(-0.52, 0.44, -0.73).normalize(),
+                  topColor: 0x1a4b8c,
+                  midColor: 0x4f8ac9,
+                  horizonColor: 0xf2cfa4,
+                  sunColor: 0xfff4d6,
+                  sunGlow: 0.38,
+                  cloudOpacity: 0.62,
+                  envIntensity: 1.34
+                }
+              : {
                 sunDir: new THREE.Vector3(0.62, 0.28, -0.73).normalize(),
                 topColor: 0x163868,
                 midColor: 0x4c7eb5,

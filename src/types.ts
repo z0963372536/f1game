@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 
-export type TrackId = 'classic' | 'night' | 'alpine' | 'suzuka' | 'silverstone';
+export type TrackId = 'classic' | 'night' | 'alpine' | 'suzuka' | 'silverstone' | 'cota';
 
 export type CameraMode = 'tcam' | 'cockpit' | 'chase';
 

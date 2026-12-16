@@ -176,6 +176,15 @@ const switchTrack = (trackId: TrackId) => {
     sunLight.intensity = 1.65;
     sunDir.set(0.35, 0.58, -0.72).normalize();
     bloomPass.strength = 0.18;
+  } else if (trackId === 'cota') {
+    scene.fog = new THREE.FogExp2(0xdcc2a8, 0.00062);
+    hemiLight.color.setHex(0xc8def5);
+    hemiLight.groundColor.setHex(0x6e6254);
+    hemiLight.intensity = 1.0;
+    sunLight.color.setHex(0xfff4d6);
+    sunLight.intensity = 1.95;
+    sunDir.set(-0.52, 0.44, -0.73).normalize();
+    bloomPass.strength = 0.22;
   } else {
     scene.fog = new THREE.FogExp2(0xc7b5a6, 0.00075);
     hemiLight.color.setHex(0xb8d5ff);
