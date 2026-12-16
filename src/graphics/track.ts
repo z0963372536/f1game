@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { GameTextures } from './textures';
-import type { TrackSample } from '../types';
+import type { TrackId, TrackSample } from '../types';
 
 export interface TrackData {
   group: THREE.Group;
@@ -120,29 +120,73 @@ function buildWallGeometry(
   return geo;
 }
 
-export function createF1Track(textures: GameTextures): TrackData {
+function getTrackControlPoints(trackId: TrackId): THREE.Vector3[] {
+  if (trackId === 'night') {
+    // Marina Night GP: urban street circuit with fast waterfront straights & 90-deg technical turns
+    return [
+      new THREE.Vector3(0, 0, -155),
+      new THREE.Vector3(0, 0, 145),
+      new THREE.Vector3(24, 0, 240),
+      new THREE.Vector3(120, 0, 255),
+      new THREE.Vector3(185, 0, 205),
+      new THREE.Vector3(195, 0, 110),
+      new THREE.Vector3(275, 0, 85),
+      new THREE.Vector3(330, 0, 10),
+      new THREE.Vector3(325, 0, -130),
+      new THREE.Vector3(240, 0, -210),
+      new THREE.Vector3(145, 0, -170),
+      new THREE.Vector3(115, 0, -255),
+      new THREE.Vector3(25, 0, -265),
+      new THREE.Vector3(-8, 0, -220)
+    ];
+  }
+
+  if (trackId === 'alpine') {
+    // Alpine Valley GP: dramatic elevation climbs, fast sweeping Esses & downhill hairpin
+    return [
+      new THREE.Vector3(0, 0, -150),
+      new THREE.Vector3(0, 1.5, 130),
+      new THREE.Vector3(42, 7.5, 255),
+      new THREE.Vector3(145, 13.5, 290),
+      new THREE.Vector3(245, 16.0, 230),
+      new THREE.Vector3(290, 12.0, 125),
+      new THREE.Vector3(235, 8.5, 35),
+      new THREE.Vector3(325, 5.5, -60),
+      new THREE.Vector3(365, 2.5, -185),
+      new THREE.Vector3(270, 0.5, -285),
+      new THREE.Vector3(165, 2.5, -245),
+      new THREE.Vector3(125, 4.0, -145),
+      new THREE.Vector3(55, 1.5, -245),
+      new THREE.Vector3(-6, 0.0, -230)
+    ];
+  }
+
+  // Classic Autodromo Corsa
+  return [
+    new THREE.Vector3(0, 0, -140),
+    new THREE.Vector3(0, 0, 120),
+    new THREE.Vector3(18, 1.5, 250),
+    new THREE.Vector3(85, 3.0, 295),
+    new THREE.Vector3(175, 4.5, 270),
+    new THREE.Vector3(245, 5.5, 185),
+    new THREE.Vector3(210, 4.0, 95),
+    new THREE.Vector3(295, 2.5, 15),
+    new THREE.Vector3(345, 1.0, -95),
+    new THREE.Vector3(315, 0.5, -235),
+    new THREE.Vector3(220, 0.0, -310),
+    new THREE.Vector3(135, 1.0, -250),
+    new THREE.Vector3(110, 1.5, -165),
+    new THREE.Vector3(45, 0.5, -245),
+    new THREE.Vector3(-5, 0.0, -225)
+  ];
+}
+
+export function createF1Track(textures: GameTextures, trackId: TrackId = 'classic'): TrackData {
   const group = new THREE.Group();
   const trackWidth = 15.0;
   const halfW = trackWidth / 2;
 
-  // Grand Prix circuit layout (counter-clockwise / clockwise loop in XZ with smooth elevation)
-  const controlPoints = [
-    new THREE.Vector3(0, 0, -140),     // Main straight start
-    new THREE.Vector3(0, 0, 120),      // Main straight end -> Turn 1 braking
-    new THREE.Vector3(18, 1.5, 250),   // Turn 1 right-hander
-    new THREE.Vector3(85, 3.0, 295),   // Turn 2 exit
-    new THREE.Vector3(175, 4.5, 270),  // Fast sweep
-    new THREE.Vector3(245, 5.5, 185),  // Chicane entry
-    new THREE.Vector3(210, 4.0, 95),   // Chicane apex
-    new THREE.Vector3(295, 2.5, 15),   // Esses right
-    new THREE.Vector3(345, 1.0, -95),  // Back straight entry
-    new THREE.Vector3(315, 0.5, -235), // Back straight end
-    new THREE.Vector3(220, 0.0, -310), // Hairpin entry
-    new THREE.Vector3(135, 1.0, -250), // Hairpin apex
-    new THREE.Vector3(110, 1.5, -165), // Technical mid-sector
-    new THREE.Vector3(45, 0.5, -245),  // Final sweeping corner (Parabolica)
-    new THREE.Vector3(-5, 0.0, -225)   // Onto main straight
-  ];
+  const controlPoints = getTrackControlPoints(trackId);
 
   const curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.45);
   const sampleCount = 720;
@@ -182,14 +226,17 @@ export function createF1Track(textures: GameTextures): TrackData {
     });
   }
 
-  // 1. Ground Terrain Plane (Grass)
+  // 1. Ground Terrain Plane (Grass for Classic/Alpine, Dark Urban Tarmac for Night GP)
   const groundGeo = new THREE.PlaneGeometry(2400, 2400);
   groundGeo.rotateX(-Math.PI / 2);
-  const groundMat = new THREE.MeshStandardMaterial({
-    map: textures.grassMap,
-    roughness: 0.94,
-    metalness: 0.02
-  });
+  const groundMat =
+    trackId === 'night'
+      ? new THREE.MeshStandardMaterial({ color: 0x161a24, roughness: 0.9, metalness: 0.08 })
+      : new THREE.MeshStandardMaterial({
+          map: textures.grassMap,
+          roughness: 0.94,
+          metalness: 0.02
+        });
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.position.set(160, -0.35, 0);
   ground.receiveShadow = true;
@@ -203,13 +250,16 @@ export function createF1Track(textures: GameTextures): TrackData {
     -0.06,
     8
   );
-  const runoffMat = new THREE.MeshStandardMaterial({
-    map: textures.gravelMap,
-    bumpMap: textures.gravelBump,
-    bumpScale: 0.09,
-    roughness: 0.94,
-    metalness: 0.02
-  });
+  const runoffMat =
+    trackId === 'night'
+      ? new THREE.MeshStandardMaterial({ color: 0x242936, roughness: 0.85, metalness: 0.06 })
+      : new THREE.MeshStandardMaterial({
+          map: textures.gravelMap,
+          bumpMap: textures.gravelBump,
+          bumpScale: 0.09,
+          roughness: 0.94,
+          metalness: 0.02
+        });
   const runoff = new THREE.Mesh(runoffGeo, runoffMat);
   runoff.receiveShadow = true;
   group.add(runoff);
@@ -547,23 +597,24 @@ export function createF1Track(textures: GameTextures): TrackData {
     group.add(board);
   }
 
-  // Floodlight Poles along the circuit
+  // Floodlight Poles along the circuit (denser & brighter on Night GP)
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b4252, metalness: 0.7, roughness: 0.35 });
   const floodLampMat = new THREE.MeshStandardMaterial({
     color: 0xfff8e7,
-    emissive: new THREE.Color(0xffe8b8),
-    emissiveIntensity: 1.8
+    emissive: new THREE.Color(trackId === 'night' ? 0xdbeafe : 0xffe8b8),
+    emissiveIntensity: trackId === 'night' ? 3.2 : 1.8
   });
-  for (let i = 0; i < sampleCount; i += 45) {
+  const poleStep = trackId === 'night' ? 24 : 45;
+  for (let i = 0; i < sampleCount; i += poleStep) {
     const s = samples[i];
-    const side = (i / 45) % 2 === 0 ? -1 : 1;
+    const side = (i / poleStep) % 2 === 0 ? -1 : 1;
     const polePos = s.position.clone().addScaledVector(s.right, side * (halfW + 10.5));
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 11, 8), poleMat);
     pole.position.set(polePos.x, polePos.y + 5.5, polePos.z);
     pole.castShadow = true;
     group.add(pole);
 
-    const head = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 0.7), floodLampMat);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 0.75), floodLampMat);
     head.position.set(polePos.x, polePos.y + 11.1, polePos.z);
     head.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
     group.add(head);
@@ -642,7 +693,63 @@ export function createF1Track(textures: GameTextures): TrackData {
     }
   }
 
-  // 9. Multi-Cluster Organic European Broadleaf Trees & Bushes (InstancedMesh)
+  // 9. Scenery: Glowing City Skyscrapers for Night GP, or Forest Trees & Bushes for Classic/Alpine
+  if (trackId === 'night') {
+    const cityMat = new THREE.MeshStandardMaterial({
+      map: textures.cityBuildingMap,
+      emissiveMap: textures.cityBuildingMap,
+      emissive: new THREE.Color(0xdbeafe),
+      emissiveIntensity: 0.82,
+      roughness: 0.35,
+      metalness: 0.55
+    });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 });
+    const bldgCount = 58;
+    const bDummy = new THREE.Object3D();
+    const bMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      [cityMat, cityMat, roofMat, roofMat, cityMat, cityMat],
+      bldgCount
+    );
+    bMesh.castShadow = true;
+    bMesh.receiveShadow = true;
+
+    let bPlaced = 0;
+    let bTries = 0;
+    while (bPlaced < bldgCount && bTries < 900) {
+      bTries++;
+      const idx = Math.floor(Math.random() * sampleCount);
+      const s = samples[idx];
+      const side = Math.random() > 0.5 ? 1 : -1;
+      const dist = halfW + 24 + Math.random() * 55;
+      const pos = s.position.clone().addScaledVector(s.right, side * dist);
+      if (pos.z > -120 && pos.z < 90 && Math.abs(pos.x) < 50) continue;
+
+      let tooClose = false;
+      for (let j = 0; j < sampleCount; j += 10) {
+        const dx = pos.x - samples[j].position.x;
+        const dz = pos.z - samples[j].position.z;
+        if (dx * dx + dz * dz < (halfW + 18) * (halfW + 18)) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+
+      const bw = 16 + Math.random() * 18;
+      const bd = 16 + Math.random() * 18;
+      const bh = 32 + Math.random() * 78;
+      bDummy.position.set(pos.x, bh * 0.5 - 0.5, pos.z);
+      bDummy.rotation.set(0, Math.atan2(s.tangent.x, s.tangent.z), 0);
+      bDummy.scale.set(bw, bh, bd);
+      bDummy.updateMatrix();
+      bMesh.setMatrixAt(bPlaced, bDummy.matrix);
+      bPlaced++;
+    }
+    bMesh.count = bPlaced;
+    bMesh.instanceMatrix.needsUpdate = true;
+    group.add(bMesh);
+  } else {
   const treeCount = 360;
   const trunkGeo = new THREE.CylinderGeometry(0.24, 0.44, 3.6, 8);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4e3a2b, roughness: 0.92 });
@@ -863,6 +970,7 @@ export function createF1Track(textures: GameTextures): TrackData {
     undefined,
     () => {}
   );
+  }
 
   const getClosestSample = (x: number, z: number, hintIdx?: number) => {
     let bestIdx = 0;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { TrackId } from '../types';
 
 export interface GameTextures {
   asphaltMap: THREE.Texture;
@@ -18,6 +19,7 @@ export interface GameTextures {
   pitBuildingMap: THREE.Texture;
   grandstandMap: THREE.Texture;
   sponsorBoardMap: THREE.Texture;
+  cityBuildingMap: THREE.Texture;
 }
 
 function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -200,6 +202,7 @@ export function createGameTextures(maxAnisotropy = 8): GameTextures {
   const pitBuildingMap = loadExternal('./textures/pit_building.jpg', 3, 1);
   const grandstandMap = loadExternal('./textures/grandstand.jpg', 2, 1);
   const sponsorBoardMap = loadExternal('./textures/sponsor_board.jpg', 1, 1);
+  const cityBuildingMap = loadExternal('./textures/city_building.jpg', 2, 3, true);
 
   // 9. F1 Tecpro / Armco Safety Barrier Texture + Bump (512x256)
   const [barCanvas, barCtx] = makeCanvas(512, 256);
@@ -260,7 +263,8 @@ export function createGameTextures(maxAnisotropy = 8): GameTextures {
     barrierBump,
     pitBuildingMap,
     grandstandMap,
-    sponsorBoardMap
+    sponsorBoardMap,
+    cityBuildingMap
   };
 }
 
@@ -270,18 +274,55 @@ export function createGameTextures(maxAnisotropy = 8): GameTextures {
  */
 export function createSkyAndEnvironment(
   renderer: THREE.WebGLRenderer,
-  scene: THREE.Scene
-): void {
+  scene: THREE.Scene,
+  trackId: TrackId = 'classic'
+): { skyMesh: THREE.Mesh; dispose: () => void } {
+  const theme =
+    trackId === 'night'
+      ? {
+          sunDir: new THREE.Vector3(-0.4, 0.55, -0.7).normalize(),
+          topColor: 0x030612,
+          midColor: 0x0a1428,
+          horizonColor: 0x16233d,
+          sunColor: 0x9ec5ff,
+          sunGlow: 0.18,
+          cloudOpacity: 0.25,
+          envIntensity: 1.05
+        }
+      : trackId === 'alpine'
+        ? {
+            sunDir: new THREE.Vector3(0.45, 0.65, -0.58).normalize(),
+            topColor: 0x12458a,
+            midColor: 0x4287d6,
+            horizonColor: 0xbfe0fa,
+            sunColor: 0xfffbe8,
+            sunGlow: 0.35,
+            cloudOpacity: 0.78,
+            envIntensity: 1.38
+          }
+        : {
+            sunDir: new THREE.Vector3(0.62, 0.28, -0.73).normalize(),
+            topColor: 0x163868,
+            midColor: 0x4c7eb5,
+            horizonColor: 0xebb588,
+            sunColor: 0xfff1d0,
+            sunGlow: 0.42,
+            cloudOpacity: 0.72,
+            envIntensity: 1.35
+          };
+
   const skyGeo = new THREE.SphereGeometry(2400, 48, 32);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      sunDir: { value: new THREE.Vector3(0.62, 0.28, -0.73).normalize() },
-      topColor: { value: new THREE.Color(0x163868) },
-      midColor: { value: new THREE.Color(0x4c7eb5) },
-      horizonColor: { value: new THREE.Color(0xebb588) },
-      sunColor: { value: new THREE.Color(0xfff1d0) }
+      sunDir: { value: theme.sunDir },
+      topColor: { value: new THREE.Color(theme.topColor) },
+      midColor: { value: new THREE.Color(theme.midColor) },
+      horizonColor: { value: new THREE.Color(theme.horizonColor) },
+      sunColor: { value: new THREE.Color(theme.sunColor) },
+      sunGlow: { value: theme.sunGlow },
+      cloudOpacity: { value: theme.cloudOpacity }
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -297,6 +338,8 @@ export function createSkyAndEnvironment(
       uniform vec3 midColor;
       uniform vec3 horizonColor;
       uniform vec3 sunColor;
+      uniform float sunGlow;
+      uniform float cloudOpacity;
       varying vec3 vWorldPos;
 
       float hash21(vec2 p) {
@@ -334,8 +377,8 @@ export function createSkyAndEnvironment(
         col = mix(col, topColor, pow(h, 1.15));
 
         float sunAmt = max(dot(dir, sunDir), 0.0);
-        col += sunColor * pow(sunAmt, 24.0) * 0.42;
-        col += sunColor * pow(sunAmt, 320.0) * 1.45;
+        col += sunColor * pow(sunAmt, 24.0) * sunGlow;
+        col += sunColor * pow(sunAmt, 320.0) * (sunGlow * 3.0);
 
         // Volumetric-feel sky clouds projected onto upper hemisphere
         if (dir.y > 0.03) {
@@ -343,7 +386,7 @@ export function createSkyAndEnvironment(
           float n = fbm(cloudUv + vec2(1.7, 3.2));
           float cloudMask = smoothstep(0.48, 0.82, n) * smoothstep(0.03, 0.22, dir.y);
           vec3 cloudCol = mix(vec3(0.92, 0.94, 0.98), sunColor * 1.08, pow(sunAmt, 4.0) * 0.65 + 0.2);
-          col = mix(col, cloudCol, cloudMask * 0.72);
+          col = mix(col, cloudCol, cloudMask * cloudOpacity);
         }
 
         gl_FragColor = vec4(col, 1.0);
@@ -361,15 +404,28 @@ export function createSkyAndEnvironment(
   envScene.add(skyMesh.clone());
   const envRT = pmrem.fromScene(envScene, 0.02);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 1.35;
+  scene.environmentIntensity = theme.envIntensity;
   pmrem.dispose();
+
+  return {
+    skyMesh,
+    dispose: () => {
+      scene.remove(skyMesh);
+      skyGeo.dispose();
+      skyMat.dispose();
+      envRT.dispose();
+    }
+  };
 }
 
 /**
  * Adds a 360-degree distant mountain range ring around the circuit
  * so the horizon has natural depth and scale.
  */
-export function createMountainHorizon(scene: THREE.Scene): void {
+export function createMountainHorizon(
+  scene: THREE.Scene,
+  trackId: TrackId = 'classic'
+): THREE.Mesh {
   const segs = 128;
   const innerR = 980;
   const outerR = 1380;
@@ -377,9 +433,16 @@ export function createMountainHorizon(scene: THREE.Scene): void {
   const colors: number[] = [];
   const indices: number[] = [];
 
-  const lowColor = new THREE.Color(0x28352a);
-  const midColor = new THREE.Color(0x3a4856);
-  const peakColor = new THREE.Color(0x6c7585);
+  const lowColor = new THREE.Color(
+    trackId === 'night' ? 0x090e18 : trackId === 'alpine' ? 0x254031 : 0x28352a
+  );
+  const midColor = new THREE.Color(
+    trackId === 'night' ? 0x101828 : trackId === 'alpine' ? 0x4b5c6e : 0x3a4856
+  );
+  const peakColor = new THREE.Color(
+    trackId === 'night' ? 0x1a263d : trackId === 'alpine' ? 0xdbe6f2 : 0x6c7585
+  );
+  const heightMult = trackId === 'alpine' ? 1.85 : trackId === 'night' ? 0.65 : 1.0;
 
   for (let i = 0; i <= segs; i++) {
     const a = (i / segs) * Math.PI * 2;
@@ -387,10 +450,11 @@ export function createMountainHorizon(scene: THREE.Scene): void {
     const sinA = Math.sin(a);
 
     const ridgeH =
-      38 +
-      Math.sin(a * 5 + 0.4) * 26 +
-      Math.cos(a * 11 - 1.1) * 18 +
-      Math.sin(a * 23 + 2.0) * 9;
+      (38 +
+        Math.sin(a * 5 + 0.4) * 26 +
+        Math.cos(a * 11 - 1.1) * 18 +
+        Math.sin(a * 23 + 2.0) * 9) *
+      heightMult;
 
     // Base inner vertex
     positions.push(160 + cosA * innerR, -2, sinA * innerR);
@@ -398,7 +462,7 @@ export function createMountainHorizon(scene: THREE.Scene): void {
 
     // Ridge peak vertex
     positions.push(160 + cosA * ((innerR + outerR) * 0.5), ridgeH, sinA * ((innerR + outerR) * 0.5));
-    const c = ridgeH > 62 ? peakColor : midColor;
+    const c = ridgeH > 62 * heightMult ? peakColor : midColor;
     colors.push(c.r, c.g, c.b);
   }
 
@@ -424,4 +488,5 @@ export function createMountainHorizon(scene: THREE.Scene): void {
   });
   const mountains = new THREE.Mesh(geo, mat);
   scene.add(mountains);
+  return mountains;
 }

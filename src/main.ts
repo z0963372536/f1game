@@ -12,7 +12,7 @@ import { CarPhysics } from './physics/carPhysics';
 import { InputManager } from './input/inputManager';
 import { SoundEngine } from './audio/soundEngine';
 import { HudManager } from './ui/hud';
-import type { CameraMode, GamePhase } from './types';
+import type { CameraMode, GamePhase, TrackId } from './types';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 
@@ -47,8 +47,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xc7b5a6, 0.00075);
 
-createSkyAndEnvironment(renderer, scene);
-createMountainHorizon(scene);
+let selectedTrackId: TrackId = 'classic';
+let skyEnv = createSkyAndEnvironment(renderer, scene, selectedTrackId);
+let mountains = createMountainHorizon(scene, selectedTrackId);
 
 const hemiLight = new THREE.HemisphereLight(0xb8d5ff, 0x6e655c, 0.95);
 scene.add(hemiLight);
@@ -90,7 +91,7 @@ composer.addPass(new OutputPass());
 // 4. World, Car, Physics, Audio, HUD
 const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const textures = createGameTextures(maxAniso);
-const track = createF1Track(textures);
+let track = createF1Track(textures, selectedTrackId);
 scene.add(track.group);
 
 const car = createF1Car(textures);
@@ -104,21 +105,81 @@ const sound = new SoundEngine();
 
 let impactShake = 0;
 
-const physics = new CarPhysics(
-  track,
-  (lapMs, isBest) => {
-    const secs = (lapMs / 1000).toFixed(3);
-    hud.showToast(isBest ? `NEW BEST LAP! ${secs}s` : `LAP COMPLETED: ${secs}s`, 2800);
-  },
-  (intensity, wallSide) => {
-    impactShake = Math.max(impactShake, intensity * 0.22);
-    particles.emitImpactSparks(physics.position, physics.heading, wallSide, intensity);
-    sound.playCollision(intensity);
-    if (navigator.vibrate) {
-      navigator.vibrate(Math.round(25 + intensity * 45));
+const createPhysicsForTrack = (targetTrack: typeof track) =>
+  new CarPhysics(
+    targetTrack,
+    (lapMs, isBest) => {
+      const secs = (lapMs / 1000).toFixed(3);
+      hud.showToast(isBest ? `NEW BEST LAP! ${secs}s` : `LAP COMPLETED: ${secs}s`, 2800);
+    },
+    (intensity, wallSide) => {
+      impactShake = Math.max(impactShake, intensity * 0.22);
+      particles.emitImpactSparks(physics.position, physics.heading, wallSide, intensity);
+      sound.playCollision(intensity);
+      if (navigator.vibrate) {
+        navigator.vibrate(Math.round(25 + intensity * 45));
+      }
     }
+  );
+
+let physics = createPhysicsForTrack(track);
+
+const switchTrack = (trackId: TrackId) => {
+  selectedTrackId = trackId;
+  skyEnv.dispose();
+  skyEnv = createSkyAndEnvironment(renderer, scene, trackId);
+
+  scene.remove(mountains);
+  mountains.geometry.dispose();
+  mountains = createMountainHorizon(scene, trackId);
+
+  scene.remove(track.group);
+  track = createF1Track(textures, trackId);
+  scene.add(track.group);
+
+  physics = createPhysicsForTrack(track);
+  hud.setTrack(track);
+
+  if (trackId === 'night') {
+    scene.fog = new THREE.FogExp2(0x0b1224, 0.00105);
+    hemiLight.color.setHex(0x88b4ff);
+    hemiLight.groundColor.setHex(0x2a3348);
+    hemiLight.intensity = 1.05;
+    sunLight.color.setHex(0xcbe2ff);
+    sunLight.intensity = 0.95;
+    sunDir.set(-0.4, 0.55, -0.7).normalize();
+    bloomPass.strength = 0.36;
+  } else if (trackId === 'alpine') {
+    scene.fog = new THREE.FogExp2(0xa9cce8, 0.00055);
+    hemiLight.color.setHex(0xc9e4ff);
+    hemiLight.groundColor.setHex(0x556b52);
+    hemiLight.intensity = 1.05;
+    sunLight.color.setHex(0xfffbe8);
+    sunLight.intensity = 2.05;
+    sunDir.set(0.45, 0.65, -0.58).normalize();
+    bloomPass.strength = 0.20;
+  } else {
+    scene.fog = new THREE.FogExp2(0xc7b5a6, 0.00075);
+    hemiLight.color.setHex(0xb8d5ff);
+    hemiLight.groundColor.setHex(0x6e655c);
+    hemiLight.intensity = 0.95;
+    sunLight.color.setHex(0xfff1d6);
+    sunLight.intensity = 1.85;
+    sunDir.set(0.62, 0.28, -0.73).normalize();
+    bloomPass.strength = 0.24;
   }
-);
+};
+
+const trackCards = Array.from(document.querySelectorAll('.track-card'));
+trackCards.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const id = btn.getAttribute('data-track') as TrackId | null;
+    if (!id || id === selectedTrackId) return;
+    trackCards.forEach((c) => c.classList.remove('active'));
+    btn.classList.add('active');
+    switchTrack(id);
+  });
+});
 
 let phase: GamePhase = 'menu';
 let cameraMode: CameraMode = 'tcam';

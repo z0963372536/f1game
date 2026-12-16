@@ -76,6 +76,10 @@ export class HudManager {
     this.initMinimap(track);
   }
 
+  public setTrack(track: TrackData) {
+    this.initMinimap(track);
+  }
+
   private buildRpmStrip() {
     const container = document.getElementById('rpm-leds')!;
     container.innerHTML = '';
