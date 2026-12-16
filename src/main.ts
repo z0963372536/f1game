@@ -50,7 +50,7 @@ scene.fog = new THREE.FogExp2(0xc7b5a6, 0.00075);
 createSkyAndEnvironment(renderer, scene);
 createMountainHorizon(scene);
 
-const hemiLight = new THREE.HemisphereLight(0xb5d3ff, 0x544b42, 0.88);
+const hemiLight = new THREE.HemisphereLight(0xb8d5ff, 0x6e655c, 0.95);
 scene.add(hemiLight);
 
 const sunDir = new THREE.Vector3(0.62, 0.28, -0.73).normalize();

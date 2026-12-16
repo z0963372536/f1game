@@ -107,19 +107,38 @@ export function createF1Car(textures: GameTextures): F1CarVisuals {
   const root = new THREE.Group();
   root.name = 'Ferrari_F1_Car';
 
-  // Soft Ground Contact Shadow (grounds the car on asphalt)
+  // Soft Ground Contact Shadow + 4 Tire Contact Patches (prevents floating look in sun glare)
+  const contactTex = createContactShadowTexture();
   const contactShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.55, 5.95),
+    new THREE.PlaneGeometry(2.5, 5.8),
     new THREE.MeshBasicMaterial({
-      map: createContactShadowTexture(),
+      map: contactTex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.85
+      opacity: 0.96
     })
   );
   contactShadow.rotation.x = -Math.PI / 2;
-  contactShadow.position.set(0, 0.025, 0.08);
+  contactShadow.position.set(0, 0.022, 0.02);
   root.add(contactShadow);
+
+  const tireShadowMat = new THREE.MeshBasicMaterial({
+    map: contactTex,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.95
+  });
+  for (const [tx, tz] of [
+    [-0.86, 1.56],
+    [0.86, 1.56],
+    [-0.86, -1.84],
+    [0.86, -1.84]
+  ]) {
+    const ts = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 1.15), tireShadowMat);
+    ts.rotation.x = -Math.PI / 2;
+    ts.position.set(tx, 0.024, tz);
+    root.add(ts);
+  }
 
   const chassisGroup = new THREE.Group();
   root.add(chassisGroup);
@@ -658,7 +677,7 @@ export function createF1Car(textures: GameTextures): F1CarVisuals {
       scaledBox.getCenter(center);
       model.position.x -= center.x;
       model.position.z -= center.z;
-      model.position.y -= scaledBox.min.y;
+      model.position.y -= scaledBox.min.y + 0.015;
 
       let mergedWheelMesh: THREE.Mesh | null = null;
 

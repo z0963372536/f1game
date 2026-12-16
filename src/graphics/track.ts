@@ -221,8 +221,9 @@ export function createF1Track(textures: GameTextures): TrackData {
     roughnessMap: textures.asphaltRoughness,
     bumpMap: textures.asphaltBump,
     bumpScale: 0.035,
-    roughness: 0.82,
-    metalness: 0.08
+    roughness: 0.94,
+    metalness: 0.02,
+    envMapIntensity: 0.55
   });
   const asphalt = new THREE.Mesh(asphaltGeo, asphaltMat);
   asphalt.receiveShadow = true;
@@ -252,11 +253,14 @@ export function createF1Track(textures: GameTextures): TrackData {
   rightCurb.receiveShadow = true;
   group.add(leftCurb, rightCurb);
 
-  // 5. Outer & Inner Safety Barriers
+  // 5. Outer & Inner Safety Barriers (Tecpro red/white blocks + Armco corrugated steel)
   const barrierMat = new THREE.MeshStandardMaterial({
-    map: textures.curbMap,
-    roughness: 0.55,
-    metalness: 0.35
+    map: textures.barrierMap,
+    bumpMap: textures.barrierBump,
+    bumpScale: 0.045,
+    roughness: 0.52,
+    metalness: 0.32,
+    side: THREE.DoubleSide
   });
   const leftWallGeo = buildWallGeometry(samples, -(halfW + 7.8), 1.15, 0.45, -0.05);
   const rightWallGeo = buildWallGeometry(samples, halfW + 7.8, 1.15, 0.45, -0.05);
@@ -379,7 +383,8 @@ export function createF1Track(textures: GameTextures): TrackData {
 
   const gantryLights: THREE.MeshStandardMaterial[] = [];
   for (let i = 0; i < 5; i++) {
-    const px = (i - 2) * 1.18;
+    // Flip X so i=0 is on the LEFT when viewed from the starting grid facing +Z
+    const px = (2 - i) * 1.18;
     const pod = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.96, 0.32), carbonHousingMat);
     pod.position.set(px, 4.82, -0.58);
     pod.castShadow = true;
@@ -576,7 +581,7 @@ export function createF1Track(textures: GameTextures): TrackData {
     ctx.lineWidth = 8;
     ctx.strokeRect(4, 4, 120, 120);
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 54px sans-serif';
+    ctx.font = 'bold 66px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, 64, 66);
@@ -606,12 +611,19 @@ export function createF1Track(textures: GameTextures): TrackData {
         const s = samples[idx];
         const angle = Math.atan2(s.tangent.x, s.tangent.z);
         for (const side of [-1, 1]) {
-          const marker = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 0.14), bm.mat);
-          marker.position.copy(s.position).addScaledVector(s.right, side * (halfW + 3.2));
-          marker.position.y += 0.95;
+          const boardPos = s.position.clone().addScaledVector(s.right, side * (halfW + 6.7));
+          const marker = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.55, 0.16), bm.mat);
+          marker.position.set(boardPos.x, boardPos.y + 1.48, boardPos.z);
           marker.rotation.y = angle;
           marker.castShadow = true;
           group.add(marker);
+
+          // Steel support post anchoring the braking board into the ground
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.25, 0.16), trussMat);
+          post.position.set(boardPos.x, boardPos.y + 0.45, boardPos.z);
+          post.rotation.y = angle;
+          post.castShadow = true;
+          group.add(post);
         }
       }
       // Paint dual tire skidmarks into braking zone
@@ -630,8 +642,8 @@ export function createF1Track(textures: GameTextures): TrackData {
     }
   }
 
-  // 9. Multi-Cluster Organic European Broadleaf Trees (InstancedMesh)
-  const treeCount = 260;
+  // 9. Multi-Cluster Organic European Broadleaf Trees & Bushes (InstancedMesh)
+  const treeCount = 360;
   const trunkGeo = new THREE.CylinderGeometry(0.24, 0.44, 3.6, 8);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4e3a2b, roughness: 0.92 });
   const crownGeo = new THREE.IcosahedronGeometry(2.1, 1);
@@ -716,6 +728,30 @@ export function createF1Track(textures: GameTextures): TrackData {
   if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
   group.add(trunks, crowns);
 
+  // Add low bushes/shrubs near trees and track perimeter for rich ground depth
+  const bushCount = Math.min(240, placed);
+  const bushGeo = new THREE.IcosahedronGeometry(1.1, 1);
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0 });
+  const bushes = new THREE.InstancedMesh(bushGeo, bushMat, bushCount);
+  bushes.castShadow = true;
+  bushes.receiveShadow = true;
+  for (let b = 0; b < bushCount; b++) {
+    const pl = treePlacements[(b * 3) % treePlacements.length];
+    const bScale = 0.7 + (b % 5) * 0.22;
+    dummy.position.set(
+      pl.pos.x + Math.sin(b * 2.1) * 3.8,
+      -0.15,
+      pl.pos.z + Math.cos(b * 1.7) * 3.8
+    );
+    dummy.rotation.set(0, b * 1.3, 0);
+    dummy.scale.set(bScale * 1.4, bScale * 0.72, bScale * 1.2);
+    dummy.updateMatrix();
+    bushes.setMatrixAt(b, dummy.matrix);
+    bushes.setColorAt(b, foliagePalette[b % foliagePalette.length]);
+  }
+  if (bushes.instanceColor) bushes.instanceColor.needsUpdate = true;
+  group.add(bushes);
+
   // Load realistic external GLB tree models & instance them cleanly
   const buildInstancedTree = (
     targetObj: THREE.Object3D,
@@ -741,12 +777,23 @@ export function createF1Track(textures: GameTextures): TrackData {
       if (!(child as THREE.Mesh).isMesh) return;
       const srcMesh = child as THREE.Mesh;
       const geo = srcMesh.geometry.clone();
+      // Remove any corrupted/dark vertex color attribute from Sketchfab FBX conversions
+      if (geo.getAttribute('color')) {
+        geo.deleteAttribute('color');
+      }
       const bakeMat = new THREE.Matrix4().multiplyMatrices(normMat, srcMesh.matrixWorld);
       geo.applyMatrix4(bakeMat);
 
       const rawMats = Array.isArray(srcMesh.material) ? srcMesh.material : [srcMesh.material];
       const fixedMats = rawMats.map((m) => {
         const mat = m.clone() as THREE.MeshStandardMaterial;
+        mat.metalness = 0.0;
+        mat.roughness = 0.88;
+        mat.envMapIntensity = 0.55;
+        mat.vertexColors = false;
+        if (!mat.map && mat.color.r + mat.color.g + mat.color.b < 0.25) {
+          mat.color.setHex(0x3a5a32);
+        }
         if (mat.transparent || mat.alphaMap || (mat.map && mat.alphaTest > 0)) {
           mat.alphaTest = 0.42;
           mat.transparent = false;
@@ -796,8 +843,8 @@ export function createF1Track(textures: GameTextures): TrackData {
     './models/realistic_tree_2.glb',
     (gltf) => {
       gltf.scene.updateMatrixWorld(true);
-      // Extract individual tree species nodes ('1', '2', '5', '12') from the forest pack
-      const treeNodeNames = ['1', '2', '5', '12'];
+      // Extract only the lush green pine node ('5') from the forest pack (skip white-foliage '1','2','12')
+      const treeNodeNames = ['5'];
       const extracted: THREE.Object3D[] = [];
       for (const name of treeNodeNames) {
         const found = gltf.scene.getObjectByName(name);

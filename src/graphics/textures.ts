@@ -13,6 +13,8 @@ export interface GameTextures {
   gravelMap: THREE.Texture;
   gravelBump: THREE.CanvasTexture;
   startLineMap: THREE.CanvasTexture;
+  barrierMap: THREE.CanvasTexture;
+  barrierBump: THREE.CanvasTexture;
   pitBuildingMap: THREE.Texture;
   grandstandMap: THREE.Texture;
   sponsorBoardMap: THREE.Texture;
@@ -48,7 +50,7 @@ export function createGameTextures(maxAnisotropy = 8): GameTextures {
   const [roughCanvas, rctx] = makeCanvas(512, 512);
   const [bumpCanvas, bctx] = makeCanvas(512, 512);
 
-  rctx.fillStyle = '#b8b8b8';
+  rctx.fillStyle = '#dcdcdc';
   rctx.fillRect(0, 0, 512, 512);
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, 512, 512);
@@ -58,7 +60,7 @@ export function createGameTextures(maxAnisotropy = 8): GameTextures {
     const y = Math.random() * 512;
     const size = Math.random() < 0.85 ? 1.5 : 2.5;
 
-    const rv = 140 + Math.floor(Math.random() * 90);
+    const rv = 195 + Math.floor(Math.random() * 50);
     rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
     rctx.fillRect(x, y, size, size);
 
@@ -199,6 +201,48 @@ export function createGameTextures(maxAnisotropy = 8): GameTextures {
   const grandstandMap = loadExternal('./textures/grandstand.jpg', 2, 1);
   const sponsorBoardMap = loadExternal('./textures/sponsor_board.jpg', 1, 1);
 
+  // 9. F1 Tecpro / Armco Safety Barrier Texture + Bump (512x256)
+  const [barCanvas, barCtx] = makeCanvas(512, 256);
+  const [barBumpCanvas, barBCtx] = makeCanvas(512, 256);
+
+  // Alternating vertical red/white Tecpro blocks (2 blocks per 512px)
+  barCtx.fillStyle = '#c81e1e';
+  barCtx.fillRect(0, 0, 256, 256);
+  barCtx.fillStyle = '#dce2ea';
+  barCtx.fillRect(256, 0, 256, 256);
+
+  barBCtx.fillStyle = '#909090';
+  barBCtx.fillRect(0, 0, 512, 256);
+
+  // Horizontal Armco corrugated ribs across height
+  for (const ry of [44, 118, 192]) {
+    barCtx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    barCtx.fillRect(0, ry, 512, 16);
+    barCtx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    barCtx.fillRect(0, ry - 6, 512, 6);
+
+    barBCtx.fillStyle = '#404040';
+    barBCtx.fillRect(0, ry, 512, 16);
+    barBCtx.fillStyle = '#d8d8d8';
+    barBCtx.fillRect(0, ry - 6, 512, 6);
+  }
+
+  // Dark vertical block seams & base ground AO shadow
+  for (const sx of [0, 254, 508]) {
+    barCtx.fillStyle = 'rgba(12, 14, 18, 0.72)';
+    barCtx.fillRect(sx, 0, 5, 256);
+    barBCtx.fillStyle = '#202020';
+    barBCtx.fillRect(sx, 0, 5, 256);
+  }
+  const aoGrad = barCtx.createLinearGradient(0, 190, 0, 256);
+  aoGrad.addColorStop(0, 'rgba(10, 12, 15, 0)');
+  aoGrad.addColorStop(1, 'rgba(10, 12, 15, 0.65)');
+  barCtx.fillStyle = aoGrad;
+  barCtx.fillRect(0, 190, 512, 66);
+
+  const barrierMap = configureTexture(barCanvas, 1, 1, true, maxAnisotropy);
+  const barrierBump = configureTexture(barBumpCanvas, 1, 1, false, maxAnisotropy);
+
   return {
     asphaltMap: hdAsphaltMap,
     asphaltRoughness,
@@ -212,6 +256,8 @@ export function createGameTextures(maxAnisotropy = 8): GameTextures {
     gravelMap: hdGravelMap,
     gravelBump,
     startLineMap,
+    barrierMap,
+    barrierBump,
     pitBuildingMap,
     grandstandMap,
     sponsorBoardMap
