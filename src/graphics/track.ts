@@ -207,31 +207,47 @@ function getTrackControlPoints(trackId: TrackId): THREE.Vector3[] {
     ];
   }
 
-  if (trackId === 'silverstone') {
-    // Silverstone GP (~4.5km, Medium-Hard): High-speed Maggots-Becketts-Chapel & Hangar Straight
+  if (trackId === 'hanoi') {
+    // Hanoi Street Circuit (~4.5km, Medium-Hard): T1-T2 Roundabout, Twin Long Straights, T11 Hairpin & T12-T22 Street Esses
     return [
-      new THREE.Vector3(0, 0, -240),
-      new THREE.Vector3(0, 0.5, 230),
-      new THREE.Vector3(38, 1.0, 325),
-      new THREE.Vector3(125, 1.5, 345),
-      new THREE.Vector3(195, 2.0, 275),
-      new THREE.Vector3(155, 2.0, 190),
-      new THREE.Vector3(235, 2.5, 130),
-      new THREE.Vector3(395, 3.0, 185),
-      new THREE.Vector3(520, 3.5, 240),
-      new THREE.Vector3(590, 3.0, 170),
-      new THREE.Vector3(545, 2.5, 70),
-      new THREE.Vector3(610, 2.0, -25),
-      new THREE.Vector3(685, 2.0, -135),  // Copse
-      new THREE.Vector3(625, 3.0, -245),  // Maggots
-      new THREE.Vector3(685, 4.0, -335),  // Becketts
-      new THREE.Vector3(595, 4.5, -415),  // Chapel
-      new THREE.Vector3(515, 4.0, -360),
-      new THREE.Vector3(345, 3.0, -445),  // Hangar Straight
-      new THREE.Vector3(165, 2.0, -490),
-      new THREE.Vector3(55, 1.5, -455),   // Stowe
-      new THREE.Vector3(35, 0.5, -355),   // Vale / Club
-      new THREE.Vector3(-12, 0.0, -350)
+      new THREE.Vector3(0, 0.2, -220),
+      new THREE.Vector3(0, 0.2, 180),
+      new THREE.Vector3(24, 0.2, 225),      // T1 sharp left
+      new THREE.Vector3(85, 0.2, 200),      // T2 roundabout entry
+      new THREE.Vector3(128, 0.2, 245),
+      new THREE.Vector3(96, 0.2, 295),      // T2 exit
+      new THREE.Vector3(35, 0.2, 290),
+      new THREE.Vector3(-18, 0.2, 305),     // T3-T4
+      new THREE.Vector3(-70, 0.2, 325),     // T5 onto back straight
+      new THREE.Vector3(-240, 0.2, 355),
+      new THREE.Vector3(-440, 0.2, 390),
+      new THREE.Vector3(-610, 0.2, 398),    // T6
+      new THREE.Vector3(-658, 0.2, 428),    // T7 roundabout hairpin
+      new THREE.Vector3(-662, 0.2, 472),
+      new THREE.Vector3(-612, 0.2, 492),    // T8-T9
+      new THREE.Vector3(-555, 0.2, 462),
+      new THREE.Vector3(-360, 0.2, 422),
+      new THREE.Vector3(-160, 0.2, 382),
+      new THREE.Vector3(0, 0.2, 355),       // T10
+      new THREE.Vector3(175, 0.2, 388),
+      new THREE.Vector3(355, 0.2, 438),
+      new THREE.Vector3(498, 0.2, 496),     // T11 tight hairpin
+      new THREE.Vector3(528, 0.2, 480),
+      new THREE.Vector3(506, 0.2, 438),
+      new THREE.Vector3(355, 0.2, 368),
+      new THREE.Vector3(210, 0.2, 315),
+      new THREE.Vector3(165, 0.2, 295),     // T12
+      new THREE.Vector3(186, 0.2, 242),
+      new THREE.Vector3(216, 0.2, 192),     // T13-T14
+      new THREE.Vector3(236, 0.2, 128),     // T15
+      new THREE.Vector3(195, 0.2, 68),      // T16-T17
+      new THREE.Vector3(142, 0.2, 15),      // T18
+      new THREE.Vector3(156, 0.2, -65),     // T19
+      new THREE.Vector3(112, 0.2, -135),    // T20
+      new THREE.Vector3(76, 0.2, -225),     // T21
+      new THREE.Vector3(36, 0.2, -310),     // T22 final hairpin
+      new THREE.Vector3(-10, 0.2, -315),
+      new THREE.Vector3(-24, 0.2, -270)
     ];
   }
 
@@ -303,7 +319,8 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
   const controlPoints = getTrackControlPoints(trackId);
 
   const curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.45);
-  const sampleCount = trackId === 'suzuka' || trackId === 'cota' ? 1240 : 1080;
+  const sampleCount =
+    trackId === 'suzuka' || trackId === 'cota' || trackId === 'hanoi' ? 1240 : 1080;
   const totalLength = curve.getLength();
   const rawPoints = curve.getSpacedPoints(sampleCount);
   for (const pt of rawPoints) {

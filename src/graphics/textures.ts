@@ -311,16 +311,16 @@ export function createSkyAndEnvironment(
               cloudOpacity: 0.65,
               envIntensity: 1.32
             }
-          : trackId === 'silverstone'
+          : trackId === 'hanoi'
             ? {
-                sunDir: new THREE.Vector3(0.35, 0.58, -0.72).normalize(),
-                topColor: 0x2d537a,
-                midColor: 0x6f94b5,
-                horizonColor: 0xd0dce8,
-                sunColor: 0xfff8eb,
-                sunGlow: 0.28,
-                cloudOpacity: 0.85,
-                envIntensity: 1.25
+                sunDir: new THREE.Vector3(0.45, 0.52, -0.72).normalize(),
+                topColor: 0x1b4e8a,
+                midColor: 0x5891c9,
+                horizonColor: 0xecd2b0,
+                sunColor: 0xfff5dc,
+                sunGlow: 0.36,
+                cloudOpacity: 0.68,
+                envIntensity: 1.32
               }
             : trackId === 'cota'
               ? {
