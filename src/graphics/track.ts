@@ -122,62 +122,79 @@ function buildWallGeometry(
 
 function getTrackControlPoints(trackId: TrackId): THREE.Vector3[] {
   if (trackId === 'night') {
-    // Marina Night GP: urban street circuit with fast waterfront straights & 90-deg technical turns
+    // Marina Night GP (~3.9km, Hard): Singapore-inspired technical street circuit
     return [
-      new THREE.Vector3(0, 0, -155),
-      new THREE.Vector3(0, 0, 145),
-      new THREE.Vector3(24, 0, 240),
-      new THREE.Vector3(120, 0, 255),
-      new THREE.Vector3(185, 0, 205),
-      new THREE.Vector3(195, 0, 110),
-      new THREE.Vector3(275, 0, 85),
-      new THREE.Vector3(330, 0, 10),
-      new THREE.Vector3(325, 0, -130),
-      new THREE.Vector3(240, 0, -210),
-      new THREE.Vector3(145, 0, -170),
-      new THREE.Vector3(115, 0, -255),
-      new THREE.Vector3(25, 0, -265),
-      new THREE.Vector3(-8, 0, -220)
+      new THREE.Vector3(0, 0, -240),
+      new THREE.Vector3(0, 0, 210),
+      new THREE.Vector3(28, 0, 310),
+      new THREE.Vector3(115, 0, 325),
+      new THREE.Vector3(155, 0, 250),
+      new THREE.Vector3(260, 0, 240),
+      new THREE.Vector3(385, 0, 255),
+      new THREE.Vector3(445, 0, 190),
+      new THREE.Vector3(425, 0, 95),
+      new THREE.Vector3(515, 0, 55),
+      new THREE.Vector3(545, 0, -45),
+      new THREE.Vector3(485, 0, -155),
+      new THREE.Vector3(525, 0, -275),
+      new THREE.Vector3(420, 0, -385),
+      new THREE.Vector3(305, 0, -340),
+      new THREE.Vector3(250, 0, -250),
+      new THREE.Vector3(175, 0, -305),
+      new THREE.Vector3(145, 0, -405),
+      new THREE.Vector3(50, 0, -440),
+      new THREE.Vector3(-12, 0, -345)
     ];
   }
 
   if (trackId === 'alpine') {
-    // Alpine Valley GP: dramatic elevation climbs, fast sweeping Esses & downhill hairpin
+    // Alpine Valley GP (~4.4km, Medium-Hard): Spa-inspired elevation climbs & fast sweepers
     return [
-      new THREE.Vector3(0, 0, -150),
-      new THREE.Vector3(0, 1.5, 130),
-      new THREE.Vector3(42, 7.5, 255),
-      new THREE.Vector3(145, 13.5, 290),
-      new THREE.Vector3(245, 16.0, 230),
-      new THREE.Vector3(290, 12.0, 125),
-      new THREE.Vector3(235, 8.5, 35),
-      new THREE.Vector3(325, 5.5, -60),
-      new THREE.Vector3(365, 2.5, -185),
-      new THREE.Vector3(270, 0.5, -285),
-      new THREE.Vector3(165, 2.5, -245),
-      new THREE.Vector3(125, 4.0, -145),
-      new THREE.Vector3(55, 1.5, -245),
-      new THREE.Vector3(-6, 0.0, -230)
+      new THREE.Vector3(0, 0, -240),
+      new THREE.Vector3(0, 0.5, 155),
+      new THREE.Vector3(38, 1.5, 240),
+      new THREE.Vector3(115, 0.5, 220),
+      new THREE.Vector3(195, 6.5, 265),
+      new THREE.Vector3(280, 15.5, 335),
+      new THREE.Vector3(380, 22.5, 395),
+      new THREE.Vector3(525, 24.0, 420),
+      new THREE.Vector3(645, 22.0, 370),
+      new THREE.Vector3(705, 18.5, 265),
+      new THREE.Vector3(655, 15.0, 165),
+      new THREE.Vector3(725, 11.5, 65),
+      new THREE.Vector3(685, 8.5, -85),
+      new THREE.Vector3(565, 6.5, -110),
+      new THREE.Vector3(530, 5.0, -20),
+      new THREE.Vector3(470, 3.0, -155),
+      new THREE.Vector3(510, 1.5, -295),
+      new THREE.Vector3(405, 1.0, -425),
+      new THREE.Vector3(235, 2.0, -460),
+      new THREE.Vector3(85, 1.0, -410),
+      new THREE.Vector3(42, 0.5, -320),
+      new THREE.Vector3(-10, 0.0, -340)
     ];
   }
 
-  // Classic Autodromo Corsa
+  // Autodromo Corsa (~3.4km, Easy-Medium): Monza-inspired Temple of Speed
   return [
-    new THREE.Vector3(0, 0, -140),
-    new THREE.Vector3(0, 0, 120),
-    new THREE.Vector3(18, 1.5, 250),
-    new THREE.Vector3(85, 3.0, 295),
-    new THREE.Vector3(175, 4.5, 270),
-    new THREE.Vector3(245, 5.5, 185),
-    new THREE.Vector3(210, 4.0, 95),
-    new THREE.Vector3(295, 2.5, 15),
-    new THREE.Vector3(345, 1.0, -95),
-    new THREE.Vector3(315, 0.5, -235),
-    new THREE.Vector3(220, 0.0, -310),
-    new THREE.Vector3(135, 1.0, -250),
-    new THREE.Vector3(110, 1.5, -165),
-    new THREE.Vector3(45, 0.5, -245),
-    new THREE.Vector3(-5, 0.0, -225)
+    new THREE.Vector3(0, 0, -240),
+    new THREE.Vector3(0, 0, 245),
+    new THREE.Vector3(22, 0.5, 345),
+    new THREE.Vector3(-12, 1.0, 388),
+    new THREE.Vector3(52, 1.5, 448),
+    new THREE.Vector3(190, 3.0, 475),
+    new THREE.Vector3(345, 4.5, 415),
+    new THREE.Vector3(425, 5.0, 315),
+    new THREE.Vector3(395, 4.0, 235),
+    new THREE.Vector3(495, 3.0, 155),
+    new THREE.Vector3(540, 2.0, 35),
+    new THREE.Vector3(505, 1.0, -145),
+    new THREE.Vector3(435, 0.5, -320),
+    new THREE.Vector3(305, 0.0, -395),
+    new THREE.Vector3(235, 0.5, -335),
+    new THREE.Vector3(190, 1.0, -425),
+    new THREE.Vector3(75, 0.5, -475),
+    new THREE.Vector3(-14, 0.0, -370)
   ];
 }
 
@@ -189,7 +206,7 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
   const controlPoints = getTrackControlPoints(trackId);
 
   const curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.45);
-  const sampleCount = 720;
+  const sampleCount = 1080;
   const totalLength = curve.getLength();
   const rawPoints = curve.getSpacedPoints(sampleCount);
 
@@ -227,7 +244,7 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
   }
 
   // 1. Ground Terrain Plane (Grass for Classic/Alpine, Dark Urban Tarmac for Night GP)
-  const groundGeo = new THREE.PlaneGeometry(2400, 2400);
+  const groundGeo = new THREE.PlaneGeometry(3600, 3600);
   groundGeo.rotateX(-Math.PI / 2);
   const groundMat =
     trackId === 'night'
@@ -238,7 +255,7 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
           metalness: 0.02
         });
   const ground = new THREE.Mesh(groundGeo, groundMat);
-  ground.position.set(160, -0.35, 0);
+  ground.position.set(320, -0.35, 0);
   ground.receiveShadow = true;
   group.add(ground);
 

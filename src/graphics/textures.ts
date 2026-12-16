@@ -311,7 +311,7 @@ export function createSkyAndEnvironment(
             envIntensity: 1.35
           };
 
-  const skyGeo = new THREE.SphereGeometry(2400, 48, 32);
+  const skyGeo = new THREE.SphereGeometry(3400, 48, 32);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -427,8 +427,8 @@ export function createMountainHorizon(
   trackId: TrackId = 'classic'
 ): THREE.Mesh {
   const segs = 128;
-  const innerR = 980;
-  const outerR = 1380;
+  const innerR = 1480;
+  const outerR = 2050;
   const positions: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
@@ -457,11 +457,11 @@ export function createMountainHorizon(
       heightMult;
 
     // Base inner vertex
-    positions.push(160 + cosA * innerR, -2, sinA * innerR);
+    positions.push(320 + cosA * innerR, -2, sinA * innerR);
     colors.push(lowColor.r, lowColor.g, lowColor.b);
 
     // Ridge peak vertex
-    positions.push(160 + cosA * ((innerR + outerR) * 0.5), ridgeH, sinA * ((innerR + outerR) * 0.5));
+    positions.push(320 + cosA * ((innerR + outerR) * 0.5), ridgeH, sinA * ((innerR + outerR) * 0.5));
     const c = ridgeH > 62 * heightMult ? peakColor : midColor;
     colors.push(c.r, c.g, c.b);
   }

@@ -74,7 +74,7 @@ const camera = new THREE.PerspectiveCamera(
   64,
   window.innerWidth / window.innerHeight,
   0.15,
-  3000
+  4200
 );
 
 const composer = new EffectComposer(renderer);
