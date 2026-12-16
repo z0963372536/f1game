@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { GameTextures } from './textures';
 import type { TrackId, TrackSample } from '../types';
+import {
+  buildCotaTower,
+  buildCotaTurn1Flag,
+  buildHanoiStadium,
+  buildSuzukaFerrisWheel
+} from './landmarks';
 
 export interface TrackData {
   group: THREE.Group;
@@ -9,6 +15,7 @@ export interface TrackData {
   totalLength: number;
   trackWidth: number;
   gantryLights: THREE.MeshStandardMaterial[];
+  update?: (dt: number) => void;
   getClosestSample: (x: number, z: number, hintIdx?: number) => {
     index: number;
     sample: TrackSample;
@@ -368,6 +375,7 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
       ? new THREE.MeshStandardMaterial({ color: 0x161a24, roughness: 0.9, metalness: 0.08 })
       : new THREE.MeshStandardMaterial({
           map: textures.grassMap,
+          color: trackId === 'cota' ? 0xc2af72 : 0xffffff,
           roughness: 0.94,
           metalness: 0.02
         });
@@ -385,9 +393,9 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
     8
   );
   const runoffMat =
-    trackId === 'night'
+    trackId === 'night' || trackId === 'hanoi'
       ? new THREE.MeshStandardMaterial({
-          color: 0x242936,
+          color: trackId === 'night' ? 0x242936 : 0x3b4252,
           roughness: 0.85,
           metalness: 0.06,
           side: THREE.DoubleSide
@@ -396,6 +404,7 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
           map: textures.gravelMap,
           bumpMap: textures.gravelBump,
           bumpScale: 0.09,
+          color: trackId === 'cota' ? 0xd8bfa6 : 0xffffff,
           roughness: 0.94,
           metalness: 0.02,
           side: THREE.DoubleSide
@@ -768,6 +777,21 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
     const s = samples[i];
     const side = (i / poleStep) % 2 === 0 ? -1 : 1;
     const polePos = s.position.clone().addScaledVector(s.right, side * (halfW + 10.5));
+
+    // Skip poles that would pierce an overpass bridge or encroach on an adjacent track segment
+    let blocked = false;
+    for (let j = 0; j < sampleCount; j += 3) {
+      const distIdx = Math.min(Math.abs(j - i), sampleCount - Math.abs(j - i));
+      if (distIdx < 10) continue;
+      const dx = polePos.x - samples[j].position.x;
+      const dz = polePos.z - samples[j].position.z;
+      if (dx * dx + dz * dz < (halfW + 11.5) * (halfW + 11.5)) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) continue;
+
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 11, 8), poleMat);
     pole.position.set(polePos.x, polePos.y + 5.5, polePos.z);
     pole.castShadow = true;
@@ -822,6 +846,16 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
         const angle = Math.atan2(s.tangent.x, s.tangent.z);
         for (const side of [-1, 1]) {
           const boardPos = s.position.clone().addScaledVector(s.right, side * (halfW + 6.7));
+          let onRoad = false;
+          for (let j = 0; j < sampleCount; j += 2) {
+            const dx = boardPos.x - samples[j].position.x;
+            const dz = boardPos.z - samples[j].position.z;
+            if (dx * dx + dz * dz < (halfW + 5.8) * (halfW + 5.8)) {
+              onRoad = true;
+              break;
+            }
+          }
+          if (onRoad) continue;
           const marker = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.55, 0.16), bm.mat);
           marker.position.set(boardPos.x, boardPos.y + 1.48, boardPos.z);
           marker.rotation.y = angle;
@@ -852,18 +886,99 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
     }
   }
 
-  // 9. Scenery: Glowing City Skyscrapers for Night GP, or Forest Trees & Bushes for Classic/Alpine
-  if (trackId === 'night') {
+  // 9. Scenery & Track-Specific Landmarks
+  let ferrisWheelRef: THREE.Group | null = null;
+
+  if (trackId === 'suzuka') {
+    const { group: wheelGroup, wheel } = buildSuzukaFerrisWheel(new THREE.Vector3(165, 0, -340));
+    ferrisWheelRef = wheel;
+    group.add(wheelGroup);
+
+    // Concrete overpass bridge piers (twin columns + crossbeam) scanned outward until clear of lower road
+    const pierMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.85 });
+    let overIdx = -1;
+    let bestOverDist = Infinity;
+    for (let i = 0; i < sampleCount; i++) {
+      const sp = samples[i].position;
+      if (sp.y > 8.0) {
+        const d = (sp.x - 470) * (sp.x - 470) + (sp.z + 105) * (sp.z + 105);
+        if (d < bestOverDist) {
+          bestOverDist = d;
+          overIdx = i;
+        }
+      }
+    }
+    if (overIdx >= 0) {
+      const isClearOfLower = (px: number, pz: number) => {
+        for (let j = 0; j < sampleCount; j += 2) {
+          if (samples[j].position.y < 5.0) {
+            const dx = px - samples[j].position.x;
+            const dz = pz - samples[j].position.z;
+            if (dx * dx + dz * dz < (halfW + 8.8) * (halfW + 8.8)) {
+              return false;
+            }
+          }
+        }
+        return true;
+      };
+
+      for (const dir of [-1, 1]) {
+        for (let step = 4; step <= 45; step++) {
+          const pIdx = (overIdx + dir * step + sampleCount) % sampleCount;
+          const s = samples[pIdx];
+          if (s.position.y < 3.5) break;
+
+          const colL = s.position.clone().addScaledVector(s.right, -(halfW + 1.2));
+          const colR = s.position.clone().addScaledVector(s.right, halfW + 1.2);
+          if (!isClearOfLower(colL.x, colL.z) || !isClearOfLower(colR.x, colR.z)) {
+            continue;
+          }
+
+          const pierH = s.position.y - 0.15;
+          const colGeo = new THREE.CylinderGeometry(0.85, 1.05, pierH, 10);
+          for (const cp of [colL, colR]) {
+            const col = new THREE.Mesh(colGeo, pierMat);
+            col.position.set(cp.x, pierH * 0.5, cp.z);
+            col.castShadow = true;
+            col.receiveShadow = true;
+            group.add(col);
+          }
+
+          const beam = new THREE.Mesh(
+            new THREE.BoxGeometry(trackWidth + 3.6, 1.1, 2.1),
+            pierMat
+          );
+          beam.position.set(s.position.x, s.position.y - 0.62, s.position.z);
+          beam.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+          beam.castShadow = true;
+          beam.receiveShadow = true;
+          group.add(beam);
+          break;
+        }
+      }
+    }
+  } else if (trackId === 'hanoi') {
+    group.add(buildHanoiStadium(new THREE.Vector3(-140, 0, 50)));
+  } else if (trackId === 'cota') {
+    group.add(buildCotaTower(new THREE.Vector3(-135, 0, -345)));
+    group.add(buildCotaTurn1Flag(new THREE.Vector3(38, 19.5, 275)));
+  }
+
+  if (trackId === 'night' || trackId === 'hanoi') {
+    const isNight = trackId === 'night';
     const cityMat = new THREE.MeshStandardMaterial({
       map: textures.cityBuildingMap,
       emissiveMap: textures.cityBuildingMap,
-      emissive: new THREE.Color(0xdbeafe),
-      emissiveIntensity: 0.82,
-      roughness: 0.35,
-      metalness: 0.55
+      emissive: new THREE.Color(isNight ? 0xdbeafe : 0x94a3b8),
+      emissiveIntensity: isNight ? 0.82 : 0.08,
+      roughness: isNight ? 0.35 : 0.45,
+      metalness: isNight ? 0.55 : 0.35
     });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 });
-    const bldgCount = 58;
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: isNight ? 0x111827 : 0x475569,
+      roughness: 0.7
+    });
+    const bldgCount = isNight ? 58 : 42;
     const bDummy = new THREE.Object3D();
     const bMesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1),
@@ -880,9 +995,10 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
       const idx = Math.floor(Math.random() * sampleCount);
       const s = samples[idx];
       const side = Math.random() > 0.5 ? 1 : -1;
-      const dist = halfW + 24 + Math.random() * 55;
+      const dist = halfW + (isNight ? 24 : 30) + Math.random() * 55;
       const pos = s.position.clone().addScaledVector(s.right, side * dist);
       if (pos.z > -120 && pos.z < 90 && Math.abs(pos.x) < 50) continue;
+      if (!isNight && pos.x > -220 && pos.x < -55 && pos.z > -35 && pos.z < 135) continue;
 
       let tooClose = false;
       for (let j = 0; j < sampleCount; j += 10) {
@@ -897,7 +1013,7 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
 
       const bw = 16 + Math.random() * 18;
       const bd = 16 + Math.random() * 18;
-      const bh = 32 + Math.random() * 78;
+      const bh = isNight ? 32 + Math.random() * 78 : 22 + Math.random() * 54;
       bDummy.position.set(pos.x, bh * 0.5 - 0.5, pos.z);
       bDummy.rotation.set(0, Math.atan2(s.tangent.x, s.tangent.z), 0);
       bDummy.scale.set(bw, bh, bd);
@@ -908,8 +1024,10 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
     bMesh.count = bPlaced;
     bMesh.instanceMatrix.needsUpdate = true;
     group.add(bMesh);
-  } else {
-  const treeCount = 360;
+  }
+
+  if (trackId !== 'night') {
+  const treeCount = trackId === 'cota' ? 130 : trackId === 'hanoi' ? 160 : 360;
   const trunkGeo = new THREE.CylinderGeometry(0.24, 0.44, 3.6, 8);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4e3a2b, roughness: 0.92 });
   const crownGeo = new THREE.IcosahedronGeometry(2.1, 1);
@@ -1191,12 +1309,19 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
     };
   };
 
+  const update = (dt: number) => {
+    if (ferrisWheelRef) {
+      ferrisWheelRef.rotation.z += dt * 0.14;
+    }
+  };
+
   return {
     group,
     samples,
     totalLength,
     trackWidth,
     gantryLights,
+    update,
     getClosestSample
   };
 }

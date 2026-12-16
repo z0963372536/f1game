@@ -431,6 +431,7 @@ function animate(now: number) {
   );
 
   // Keep directional shadow box centered on the car
+  track.update?.(dt);
   sunLight.position.copy(physics.position).addScaledVector(sunDir, 85);
   sunLight.target.position.copy(physics.position);
   sunLight.target.updateMatrixWorld();
