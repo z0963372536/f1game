@@ -640,11 +640,11 @@ export function createF1Car(textures: GameTextures): F1CarVisuals {
   }
 
   const cockpitCamAnchor = new THREE.Object3D();
-  cockpitCamAnchor.position.set(0, 0.92, 0.58);
+  cockpitCamAnchor.position.set(0, 0.74, 0.12);
   chassisGroup.add(cockpitCamAnchor);
 
   const tCamAnchor = new THREE.Object3D();
-  tCamAnchor.position.set(0, 1.34, -0.45);
+  tCamAnchor.position.set(0, 1.38, -0.32);
   chassisGroup.add(tCamAnchor);
 
   const chaseCamAnchor = new THREE.Object3D();

@@ -712,18 +712,28 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
   }
 
   // 8. Trackside Sponsor Boards, Braking Markers (150/100/50m) & Floodlight Poles
-  const boardGeo = new THREE.BoxGeometry(0.35, 1.35, 7.2);
+  const boardGeo = new THREE.BoxGeometry(0.28, 1.9, 7.2);
+  const legGeo = new THREE.CylinderGeometry(0.08, 0.1, 1.4, 6);
   const sponsorMat = new THREE.MeshStandardMaterial({
     map: textures.sponsorBoardMap,
     roughness: 0.38,
     metalness: 0.12
   });
   const boardMatDark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 });
+  const boardLegMat = new THREE.MeshStandardMaterial({ color: 0x374151, metalness: 0.7, roughness: 0.35 });
 
-  for (let i = 0; i < sampleCount; i += 20) {
+  for (let i = 0; i < sampleCount; i += 24) {
     const s = samples[i];
+    if (s.curvature > 0.035) continue;
     const angle = Math.atan2(s.tangent.x, s.tangent.z);
-    const side = (i / 20) % 2 === 0 ? 1 : -1;
+    const side = (i / 24) % 2 === 0 ? 1 : -1;
+    const pos = s.position.clone().addScaledVector(s.right, side * (halfW + 9.4));
+    if (pos.z > -105 && pos.z < 85 && Math.abs(pos.x) < 42) continue;
+
+    const boardGroup = new THREE.Group();
+    boardGroup.position.copy(pos);
+    boardGroup.rotation.y = angle;
+
     const board = new THREE.Mesh(boardGeo, [
       sponsorMat,
       sponsorMat,
@@ -732,11 +742,18 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
       boardMatDark,
       boardMatDark
     ]);
-    board.position.copy(s.position).addScaledVector(s.right, side * (halfW + 8.3));
-    board.position.y += 1.25;
-    board.rotation.y = angle;
+    board.position.y = 2.1;
     board.castShadow = true;
-    group.add(board);
+    boardGroup.add(board);
+
+    for (const lz of [-2.4, 2.4]) {
+      const leg = new THREE.Mesh(legGeo, boardLegMat);
+      leg.position.set(0, 0.65, lz);
+      leg.castShadow = true;
+      boardGroup.add(leg);
+    }
+
+    group.add(boardGroup);
   }
 
   // Floodlight Poles along the circuit (denser & brighter on Night GP)

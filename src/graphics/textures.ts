@@ -201,7 +201,7 @@ export function createGameTextures(maxAnisotropy = 8): GameTextures {
 
   const pitBuildingMap = loadExternal('./textures/pit_building.jpg', 3, 1);
   const grandstandMap = loadExternal('./textures/grandstand.jpg', 2, 1);
-  const sponsorBoardMap = loadExternal('./textures/sponsor_board.jpg', 1, 1);
+  const sponsorBoardMap = loadExternal('./textures/sponsor_board.jpg', 2, 1);
   const cityBuildingMap = loadExternal('./textures/city_building.jpg', 2, 3, true);
 
   // 9. F1 Tecpro / Armco Safety Barrier Texture + Bump (512x256)

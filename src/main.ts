@@ -474,8 +474,8 @@ function animate(now: number) {
     camWorldPos.y += shakeY;
 
     // Look-to-apex lead based on steering angle
-    const lookDist = cameraMode === 'cockpit' ? 18 : cameraMode === 'chase' ? 9.5 : 20;
-    const lookYOffset = cameraMode === 'cockpit' ? 0.72 : cameraMode === 'chase' ? 0.78 : 0.62;
+    const lookDist = cameraMode === 'cockpit' ? 14 : cameraMode === 'chase' ? 9.5 : 14;
+    const lookYOffset = cameraMode === 'cockpit' ? 0.42 : cameraMode === 'chase' ? 0.78 : 0.28;
     const apexLead = physics.steerAngle * (cameraMode === 'chase' ? 2.4 : 3.8) * speedNorm;
     const leftX = Math.cos(physics.heading);
     const leftZ = -Math.sin(physics.heading);
@@ -494,7 +494,7 @@ function animate(now: number) {
     camera.lookAt(camLookTarget);
 
     // Dynamic FOV for visceral sense of speed
-    const baseFov = cameraMode === 'cockpit' ? 66 : cameraMode === 'chase' ? 60 : 62;
+    const baseFov = cameraMode === 'cockpit' ? 75 : cameraMode === 'chase' ? 60 : 68;
     const speedFovBoost = (telemetry.speedKmh / 330) * 14;
     const targetFov = baseFov + speedFovBoost;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
