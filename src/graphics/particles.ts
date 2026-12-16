@@ -199,6 +199,40 @@ export class ParticleSystem {
     p.active = true;
   }
 
+  /** Burst of bright sparks from the car's side/nose upon barrier collision */
+  public emitImpactSparks(
+    carPos: THREE.Vector3,
+    heading: number,
+    wallSide: number,
+    intensity: number
+  ) {
+    const sinH = Math.sin(heading);
+    const cosH = Math.cos(heading);
+    const leftX = cosH;
+    const leftZ = -sinH;
+    const count = Math.round(12 + intensity * 22);
+    // wallSide > 0 is right side of track (-leftX/-leftZ in car frame)
+    const sideOffset = -wallSide * 0.95;
+
+    for (let i = 0; i < count; i++) {
+      const zOff = (Math.random() - 0.35) * 2.8;
+      const sx = carPos.x + sinH * zOff + leftX * sideOffset;
+      const sz = carPos.z + cosH * zOff + leftZ * sideOffset;
+      const sy = carPos.y + 0.25 + Math.random() * 0.35;
+
+      const sprayOut = wallSide * (3 + Math.random() * 7) * intensity;
+      const kickBack = -(8 + Math.random() * 14);
+      this.spawnSpark(
+        sx,
+        sy,
+        sz,
+        sinH * kickBack + leftX * sprayOut + (Math.random() - 0.5) * 4,
+        2.5 + Math.random() * 5.5 * intensity,
+        cosH * kickBack + leftZ * sprayOut + (Math.random() - 0.5) * 4
+      );
+    }
+  }
+
   public update(
     dt: number,
     carPos: THREE.Vector3,

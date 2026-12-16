@@ -102,10 +102,23 @@ scene.add(particles.group);
 const hud = new HudManager(track);
 const sound = new SoundEngine();
 
-const physics = new CarPhysics(track, (lapMs, isBest) => {
-  const secs = (lapMs / 1000).toFixed(3);
-  hud.showToast(isBest ? `NEW BEST LAP! ${secs}s` : `LAP COMPLETED: ${secs}s`, 2800);
-});
+let impactShake = 0;
+
+const physics = new CarPhysics(
+  track,
+  (lapMs, isBest) => {
+    const secs = (lapMs / 1000).toFixed(3);
+    hud.showToast(isBest ? `NEW BEST LAP! ${secs}s` : `LAP COMPLETED: ${secs}s`, 2800);
+  },
+  (intensity, wallSide) => {
+    impactShake = Math.max(impactShake, intensity * 0.22);
+    particles.emitImpactSparks(physics.position, physics.heading, wallSide, intensity);
+    sound.playCollision(intensity);
+    if (navigator.vibrate) {
+      navigator.vibrate(Math.round(25 + intensity * 45));
+    }
+  }
+);
 
 let phase: GamePhase = 'menu';
 let cameraMode: CameraMode = 'tcam';
@@ -354,12 +367,13 @@ function animate(now: number) {
           : car.tCamAnchor;
     anchor.getWorldPosition(camWorldPos);
 
-    // Advanced Dynamic Camera: high-speed aero vibration + curb rumble + G-force surge
+    // Advanced Dynamic Camera: high-speed aero vibration + curb rumble + collision jolt + G-force surge
     const speedNorm = Math.min(1, telemetry.speedKmh / 330);
     const aeroShake = speedNorm * speedNorm * (cameraMode === 'chase' ? 0.015 : 0.009);
     const curbShake = telemetry.onCurb && telemetry.speedKmh > 25 ? 0.022 : 0;
     const offTrackShake = telemetry.offTrack && telemetry.speedKmh > 20 ? 0.032 : 0;
-    const totalShake = aeroShake + curbShake + offTrackShake;
+    const totalShake = aeroShake + curbShake + offTrackShake + impactShake;
+    impactShake = Math.max(0, impactShake - dt * 1.15);
 
     const shakeX = (Math.random() - 0.5) * totalShake;
     const shakeY = (Math.random() - 0.5) * totalShake * 1.25;

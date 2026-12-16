@@ -35,10 +35,17 @@ export class CarPhysics {
   private currentLapProfile: (number | null)[] = [];
   private bestLapProfile: (number | null)[] | null = null;
   private onLapComplete?: (lapMs: number, isBest: boolean) => void;
+  private onCollision?: (intensity: number, side: number) => void;
+  private lastCollisionTime = 0;
 
-  constructor(track: TrackData, onLapComplete?: (lapMs: number, isBest: boolean) => void) {
+  constructor(
+    track: TrackData,
+    onLapComplete?: (lapMs: number, isBest: boolean) => void,
+    onCollision?: (intensity: number, side: number) => void
+  ) {
     this.track = track;
     this.onLapComplete = onLapComplete;
+    this.onCollision = onCollision;
     this.resetToStart();
   }
 
@@ -195,6 +202,14 @@ export class CarPhysics {
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.heading += diff * 0.55;
+
+      // Trigger collision impact feedback (sparks, camera jolt, crash sound)
+      const nowMs = performance.now();
+      if (speedKmh > 18 && nowMs - this.lastCollisionTime > 120) {
+        this.lastCollisionTime = nowMs;
+        const impactIntensity = THREE.MathUtils.clamp(speedKmh / 220, 0.15, 1.0);
+        this.onCollision?.(impactIntensity, sign);
+      }
     }
 
     // Track elevation + curb rumble

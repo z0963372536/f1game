@@ -116,6 +116,47 @@ export class SoundEngine {
     osc.stop(now + (isGo ? 0.45 : 0.2));
   }
 
+  public playCollision(intensity: number) {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const amp = Math.min(0.65, 0.22 + intensity * 0.42);
+
+    // 1. Low-frequency impact thud
+    const thudOsc = this.ctx.createOscillator();
+    const thudGain = this.ctx.createGain();
+    thudOsc.type = 'triangle';
+    thudOsc.frequency.setValueAtTime(110 + intensity * 40, now);
+    thudOsc.frequency.exponentialRampToValueAtTime(32, now + 0.16);
+    thudGain.gain.setValueAtTime(amp, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    thudOsc.connect(thudGain).connect(this.masterGain);
+    thudOsc.start(now);
+    thudOsc.stop(now + 0.2);
+
+    // 2. Metallic / carbon barrier scrape burst
+    const dur = 0.18 + intensity * 0.12;
+    const bufLen = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 650 + intensity * 450;
+    filter.Q.value = 1.2;
+
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(amp * 0.65, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    noise.connect(filter).connect(nGain).connect(this.masterGain);
+    noise.start(now);
+  }
+
   public update(t: TelemetryState) {
     if (!this.initialized || !this.ctx || !this.osc1 || !this.osc2 || !this.osc3 || !this.engineFilter || !this.engineGain || !this.noiseGain || !this.noiseFilter) {
       return;
