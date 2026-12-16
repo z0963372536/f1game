@@ -66,15 +66,15 @@ export class InputManager {
     const tiltSign = angle === 270 || angle === -90 ? 1 : -1;
     const rawTilt = e.beta * tiltSign;
 
-    // 3 degree deadzone for straight-line stability, 26 degree full-lock
-    const deadzone = 3.0;
-    const maxTilt = 26.0;
+    // 4 degree deadzone for straight-line stability, 38 degree full-lock with gentle progressive curve
+    const deadzone = 4.0;
+    const maxTilt = 38.0;
     const absTilt = Math.abs(rawTilt);
     if (absTilt <= deadzone) {
       this.gyroSteer = 0;
     } else {
       const norm = Math.min(1, (absTilt - deadzone) / (maxTilt - deadzone));
-      this.gyroSteer = Math.sign(rawTilt) * Math.pow(norm, 1.15);
+      this.gyroSteer = Math.sign(rawTilt) * Math.pow(norm, 1.45) * 0.78;
     }
   };
 
@@ -181,20 +181,23 @@ export class InputManager {
       this.keys.has('ArrowDown') ||
       this.touchBrake ||
       this.touchGyroBrake;
-    const leftKey =
-      this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touchLeft;
-    const rightKey =
-      this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touchRight;
+    const kbLeft = this.keys.has('KeyA') || this.keys.has('ArrowLeft');
+    const kbRight = this.keys.has('KeyD') || this.keys.has('ArrowRight');
+    const kbSteer = (kbLeft ? 1 : 0) - (kbRight ? 1 : 0);
+    const touchBtnSteer = ((this.touchLeft ? 1 : 0) - (this.touchRight ? 1 : 0)) * 0.72;
 
-    const digitalSteer = (leftKey ? 1 : 0) - (rightKey ? 1 : 0);
     const targetSteer =
-      digitalSteer !== 0
-        ? digitalSteer
-        : this.isTouchCapable && this.steerMode === 'gyro'
-          ? this.gyroSteer
-          : 0;
+      kbSteer !== 0
+        ? kbSteer
+        : touchBtnSteer !== 0
+          ? touchBtnSteer
+          : this.isTouchCapable && this.steerMode === 'gyro'
+            ? this.gyroSteer
+            : 0;
 
-    const rate = targetSteer !== 0 ? 9.5 : 11.5;
+    // Smoother, less twitchy ramp rate for mobile touch/gyro while keeping desktop crisp
+    const isMobileSteer = kbSteer === 0 && this.isTouchCapable;
+    const rate = targetSteer !== 0 ? (isMobileSteer ? 5.6 : 9.5) : 11.5;
     const alpha = Math.min(1, rate * dt);
     this.steerSmooth += (targetSteer - this.steerSmooth) * alpha;
     if (Math.abs(this.steerSmooth) < 0.005 && targetSteer === 0) {
