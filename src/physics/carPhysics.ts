@@ -37,6 +37,8 @@ export class CarPhysics {
   private onLapComplete?: (lapMs: number, isBest: boolean) => void;
   private onCollision?: (intensity: number, side: number) => void;
   private lastCollisionTime = 0;
+  private impactRoll = 0;
+  private impactPitch = 0;
 
   constructor(
     track: TrackData,
@@ -180,7 +182,7 @@ export class CarPhysics {
     this.position.x += (forwardX * this.speedMs + leftX * this.lateralVel) * clampedDt;
     this.position.z += (forwardZ * this.speedMs + leftZ * this.lateralVel) * clampedDt;
 
-    // Barrier collision check (forgiving glide along wall rather than hard stop)
+    // Barrier collision physics (angle-dependent rebound, momentum loss, and suspension jolt)
     const postClosest = this.track.getClosestSample(
       this.position.x,
       this.position.z,
@@ -189,25 +191,47 @@ export class CarPhysics {
     this.hintSampleIdx = postClosest.index;
     const wallLimit = halfW + 6.6;
     if (Math.abs(postClosest.lateralOffset) > wallLimit) {
-      const sign = Math.sign(postClosest.lateralOffset);
-      const clampedOffset = sign * wallLimit;
+      const sign = Math.sign(postClosest.lateralOffset); // +1 right wall, -1 left wall
+      // Compute impact angle: 0 = parallel scrape, 1 = 90 deg head-on crash
+      const impactSin = Math.min(
+        1,
+        Math.abs(forwardX * postClosest.sample.right.x + forwardZ * postClosest.sample.right.z)
+      );
+
+      // Push car just inside the barrier surface
+      const clampedOffset = sign * (wallLimit - 0.12 - impactSin * 0.35);
       this.position.x = postClosest.sample.position.x + postClosest.sample.right.x * clampedOffset;
       this.position.z = postClosest.sample.position.z + postClosest.sample.right.z * clampedOffset;
-      this.speedMs *= 0.88;
-      this.lateralVel = 0;
 
-      // Smoothly align heading toward track tangent so car glides cleanly
+      // Angle-dependent speed loss (glancing scrape ~90% kept, head-on crash ~35% kept)
+      const speedRetention = Math.max(0.28, 0.91 - impactSin * 0.62);
+      this.speedMs *= speedRetention;
+
+      // Physical lateral rebound velocity pushing car back toward track centerline
+      // Note: +leftX is -right, so sign * (...) pushes inward toward center
+      const reboundSpeed = (2.6 + speedKmh * 0.055 * impactSin) * sign;
+      this.lateralVel = reboundSpeed;
+
+      // Suspension chassis jolt on impact
+      this.impactRoll = sign * (0.04 + impactSin * 0.11);
+      this.impactPitch = -impactSin * 0.09;
+
+      // Deflect heading away from wall (more deflection on steep impact, smooth glide on scrape)
       const trackHeading = Math.atan2(postClosest.sample.tangent.x, postClosest.sample.tangent.z);
       let diff = trackHeading - this.heading;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      this.heading += diff * 0.55;
+      this.heading += diff * (0.48 + impactSin * 0.38);
 
-      // Trigger collision impact feedback (sparks, camera jolt, crash sound)
+      // Trigger collision visual/audio/haptic feedback
       const nowMs = performance.now();
-      if (speedKmh > 18 && nowMs - this.lastCollisionTime > 120) {
+      if (speedKmh > 15 && nowMs - this.lastCollisionTime > 120) {
         this.lastCollisionTime = nowMs;
-        const impactIntensity = THREE.MathUtils.clamp(speedKmh / 220, 0.15, 1.0);
+        const impactIntensity = THREE.MathUtils.clamp(
+          (speedKmh / 190) * (0.35 + 0.65 * impactSin),
+          0.15,
+          1.0
+        );
         this.onCollision?.(impactIntensity, sign);
       }
     }
@@ -240,11 +264,13 @@ export class CarPhysics {
       this.rpm = THREE.MathUtils.lerp(this.rpm, targetRpm, 0.25);
     }
 
-    // Suspension roll & pitch
+    // Suspension roll & pitch (with decaying collision impact jolt)
+    this.impactRoll *= Math.exp(-9 * clampedDt);
+    this.impactPitch *= Math.exp(-9 * clampedDt);
     const longG = (this.speedMs - prevSpeed) / Math.max(0.001, clampedDt) / 9.81;
     const latG = (yawRate * this.speedMs) / 9.81;
-    this.rollAngle = THREE.MathUtils.clamp(-latG * 0.022, -0.06, 0.06);
-    this.pitchAngle = THREE.MathUtils.clamp(-longG * 0.018, -0.045, 0.045);
+    this.rollAngle = THREE.MathUtils.clamp(-latG * 0.022 + this.impactRoll, -0.14, 0.14);
+    this.pitchAngle = THREE.MathUtils.clamp(-longG * 0.018 + this.impactPitch, -0.12, 0.12);
 
     // Lap & Sector Timing + Tire Wear & Fuel Consumption + Live Delta
     const progress = postClosest.index / this.track.samples.length;
