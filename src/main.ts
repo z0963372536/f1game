@@ -228,14 +228,25 @@ const startCountdown = async () => {
 
 btnStart.addEventListener('click', startCountdown);
 
-window.addEventListener('resize', () => {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+const handleResize = () => {
+  window.scrollTo(0, 0);
+  const w = Math.max(1, Math.round(window.visualViewport?.width ?? window.innerWidth));
+  const h = Math.max(1, Math.round(window.visualViewport?.height ?? window.innerHeight));
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
-});
+};
+
+const scheduleOrientationResize = () => {
+  handleResize();
+  window.setTimeout(handleResize, 120);
+  window.setTimeout(handleResize, 380);
+};
+
+window.addEventListener('resize', scheduleOrientationResize);
+window.addEventListener('orientationchange', scheduleOrientationResize);
+window.visualViewport?.addEventListener('resize', handleResize);
 
 // Helper vectors for camera tracking
 const camWorldPos = new THREE.Vector3();
