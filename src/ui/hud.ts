@@ -6,7 +6,7 @@ import {
   loadTrackRecord,
   TRACK_MEDAL_TARGETS
 } from '../records/trackRecords';
-import type { CameraMode, TelemetryState, TrackId } from '../types';
+import type { CameraMode, TelemetryState, TrackId, WeatherMode } from '../types';
 
 function formatLapTime(ms: number | null): string {
   if (ms === null || !Number.isFinite(ms)) return '--:--.---';
@@ -70,7 +70,10 @@ export class HudManager {
 
   private lightsOverlay = document.getElementById('lights-overlay')!;
   private lightsText = document.getElementById('lights-text')!;
+  private launchRpmWrap = document.getElementById('launch-rpm-wrap');
+  private launchRpmFill = document.getElementById('launch-rpm-fill');
   private lightPods = Array.from(document.querySelectorAll('.light-pod'));
+  private tireCompounds = Array.from(document.querySelectorAll<HTMLElement>('.gt-tire-compound'));
 
   private rpmSegs: HTMLDivElement[] = [];
   private minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
@@ -92,6 +95,14 @@ export class HudManager {
   public setTrack(track: TrackData, trackId?: TrackId) {
     if (trackId) this.trackId = trackId;
     this.initMinimap(track);
+  }
+
+  public setWeather(weather: WeatherMode) {
+    const isWet = weather === 'wet';
+    this.tireCompounds.forEach((el) => {
+      el.textContent = isWet ? 'W' : 'SS';
+      el.style.color = isWet ? '#38bdf8' : '';
+    });
   }
 
   public refreshMenuTrackRecords() {
@@ -179,7 +190,7 @@ export class HudManager {
     }, durationMs);
   }
 
-  public updateLights(lightsCount: number) {
+  public updateLights(lightsCount: number, rpm = 0) {
     if (lightsCount < 0) {
       this.lightsOverlay.classList.add('hidden');
       return;
@@ -188,6 +199,13 @@ export class HudManager {
     this.lightPods.forEach((pod, idx) => {
       pod.classList.toggle('on', idx < lightsCount);
     });
+    if (this.launchRpmWrap) {
+      this.launchRpmWrap.style.display = lightsCount > 0 ? 'flex' : 'none';
+    }
+    if (this.launchRpmFill) {
+      const pct = Math.min(100, Math.max(0, (rpm / 13200) * 100));
+      this.launchRpmFill.style.width = `${pct.toFixed(1)}%`;
+    }
     this.lightsText.textContent =
       lightsCount === 0 ? 'LIGHTS OUT & AWAY WE GO!' : 'STAND BY...';
   }

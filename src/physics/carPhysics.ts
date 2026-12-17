@@ -23,6 +23,7 @@ export class CarPhysics {
   public pitchAngle = 0;
   public drsActive = false;
   private drsArmed = false;
+  private isWet = false;
 
   private track: TrackData;
   private hintSampleIdx = 0;
@@ -104,6 +105,22 @@ export class CarPhysics {
     this.drsActive = false;
   }
 
+  public setWeather(wet: boolean) {
+    this.isWet = wet;
+  }
+
+  public triggerLaunchBoost(throttle: number): 'perfect' | 'good' | 'normal' {
+    if (throttle > 0.35 && this.rpm >= 7800 && this.rpm <= 11200) {
+      this.speedMs = this.isWet ? 13.5 : 16.5;
+      return 'perfect';
+    }
+    if (throttle > 0.2 && this.rpm >= 5200) {
+      this.speedMs = this.isWet ? 7.5 : 9.0;
+      return 'good';
+    }
+    return 'normal';
+  }
+
   public toggleDrs() {
     const inZone = this.track.drsZoneMask[this.hintSampleIdx] ?? false;
     if (inZone && Math.abs(this.speedMs) * 3.6 > 130) {
@@ -172,8 +189,9 @@ export class CarPhysics {
 
       if (brake > 0) {
         if (this.speedMs > 1.0) {
-          // Strong carbon-ceramic braking + aero drag assist
-          accel -= brake * (38.0 + speedKmh * 0.06);
+          // Strong carbon-ceramic braking + aero drag assist (reduced grip in wet)
+          const wetBrakeMult = this.isWet ? 0.78 : 1.0;
+          accel -= brake * (38.0 + speedKmh * 0.06) * wetBrakeMult;
         } else {
           // Gentle reverse
           accel -= brake * 12.0;
@@ -213,8 +231,9 @@ export class CarPhysics {
         : 0;
     this.heading += yawRate * clampedDt;
 
-    // Subtle lateral slip for organic cornering feel (auto-damped by traction control)
-    const targetLatVel = -yawRate * Math.abs(this.speedMs) * 0.045;
+    // Subtle lateral slip for organic cornering feel (stronger slip in wet / on wet curbs)
+    const wetSlipMult = this.isWet ? (onCurb ? 1.85 : 1.48) : 1.0;
+    const targetLatVel = -yawRate * Math.abs(this.speedMs) * 0.045 * wetSlipMult;
     this.lateralVel = THREE.MathUtils.lerp(this.lateralVel, targetLatVel, 0.22);
 
     const forwardX = Math.sin(this.heading);

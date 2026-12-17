@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { TrackId } from '../types';
+import type { TrackId, WeatherMode } from '../types';
 
 export interface GameTextures {
   asphaltMap: THREE.Texture;
@@ -275,10 +275,22 @@ export function createGameTextures(maxAnisotropy = 8): GameTextures {
 export function createSkyAndEnvironment(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
-  trackId: TrackId = 'classic'
+  trackId: TrackId = 'classic',
+  weather: WeatherMode = 'dry'
 ): { skyMesh: THREE.Mesh; dispose: () => void } {
   const theme =
-    trackId === 'night'
+    weather === 'wet' && trackId !== 'night'
+      ? {
+          sunDir: new THREE.Vector3(0.25, 0.55, -0.75).normalize(),
+          topColor: 0x1e293b,
+          midColor: 0x475569,
+          horizonColor: 0x8e9baa,
+          sunColor: 0xcbd5e1,
+          sunGlow: 0.06,
+          cloudOpacity: 0.96,
+          envIntensity: 1.18
+        }
+      : trackId === 'night'
       ? {
           sunDir: new THREE.Vector3(-0.4, 0.55, -0.7).normalize(),
           topColor: 0x030612,

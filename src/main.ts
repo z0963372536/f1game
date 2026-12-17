@@ -19,7 +19,7 @@ import { CarPhysics } from './physics/carPhysics';
 import { InputManager } from './input/inputManager';
 import { SoundEngine } from './audio/soundEngine';
 import { HudManager } from './ui/hud';
-import type { CameraMode, GamePhase, TrackId } from './types';
+import type { CameraMode, GamePhase, TrackId, WeatherMode } from './types';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 
@@ -58,7 +58,8 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xc7b5a6, 0.00075);
 
 let selectedTrackId: TrackId = 'classic';
-let skyEnv = createSkyAndEnvironment(renderer, scene, selectedTrackId);
+let selectedWeather: WeatherMode = 'dry';
+let skyEnv = createSkyAndEnvironment(renderer, scene, selectedTrackId, selectedWeather);
 let mountains = createMountainHorizon(scene, selectedTrackId);
 
 const hemiLight = new THREE.HemisphereLight(0xb8d5ff, 0x6e655c, 0.95);
@@ -154,22 +155,33 @@ let physics = createPhysicsForTrack(track, selectedTrackId);
 const switchTrack = (trackId: TrackId) => {
   selectedTrackId = trackId;
   skyEnv.dispose();
-  skyEnv = createSkyAndEnvironment(renderer, scene, trackId);
+  skyEnv = createSkyAndEnvironment(renderer, scene, trackId, selectedWeather);
 
   scene.remove(mountains);
   mountains.geometry.dispose();
   mountains = createMountainHorizon(scene, trackId);
 
   scene.remove(track.group);
-  track = createF1Track(textures, trackId);
+  track = createF1Track(textures, trackId, selectedWeather);
   scene.add(track.group);
 
   physics = createPhysicsForTrack(track, trackId);
+  physics.setWeather(selectedWeather === 'wet');
   track.setRacingLineVisible(racingLineVisible);
   ghostCar.setVisible(false);
   hud.setTrack(track, trackId);
+  hud.setWeather(selectedWeather);
 
-  if (trackId === 'night') {
+  if (selectedWeather === 'wet' && trackId !== 'night') {
+    scene.fog = new THREE.FogExp2(0x64748b, 0.00112);
+    hemiLight.color.setHex(0xcbd5e1);
+    hemiLight.groundColor.setHex(0x475569);
+    hemiLight.intensity = 1.05;
+    sunLight.color.setHex(0xdbeafe);
+    sunLight.intensity = 1.05;
+    sunDir.set(0.25, 0.55, -0.75).normalize();
+    bloomPass.strength = 0.24;
+  } else if (trackId === 'night') {
     scene.fog = new THREE.FogExp2(0x0b1224, 0.00105);
     hemiLight.color.setHex(0x88b4ff);
     hemiLight.groundColor.setHex(0x2a3348);
@@ -234,6 +246,18 @@ trackCards.forEach((btn) => {
     trackCards.forEach((c) => c.classList.remove('active'));
     btn.classList.add('active');
     switchTrack(id);
+  });
+});
+
+const weatherBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.weather-btn'));
+weatherBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const w = btn.getAttribute('data-weather') as WeatherMode | null;
+    if (!w || w === selectedWeather) return;
+    selectedWeather = w;
+    weatherBtns.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    switchTrack(selectedTrackId);
   });
 });
 
@@ -424,6 +448,7 @@ function animate(now: number) {
   lastTime = now;
   const elapsed = now / 1000;
 
+  const inputState = input.getInput(dt);
   let lightsCount = -1;
 
   if (phase === 'countdown') {
@@ -440,10 +465,16 @@ function animate(now: number) {
       lightsCount = 0;
       sound.playLightBeep(true);
       hud.updateLights(0);
+      const launchStatus = physics.triggerLaunchBoost(inputState.throttle);
+      if (launchStatus === 'perfect') {
+        hud.showToast('🚀 PERFECT LAUNCH! 完美彈射起步', 2200);
+      } else if (launchStatus === 'good') {
+        hud.showToast('⚡ GOOD LAUNCH! 起步良好', 1800);
+      }
       window.setTimeout(() => hud.updateLights(-1), 900);
     }
     if (phase === 'countdown') {
-      hud.updateLights(lightsCount);
+      hud.updateLights(lightsCount, physics.rpm);
     }
   }
 
@@ -453,7 +484,6 @@ function animate(now: number) {
     mat.emissiveIntensity = isOn ? 4.5 : 0;
   });
 
-  const inputState = input.getInput(dt);
   const telemetry = physics.step(
     dt,
     inputState,
@@ -479,7 +509,7 @@ function animate(now: number) {
     elapsed
   });
 
-  // Update particle effects (sparks, tire smoke, gravel dust, dynamic skidmarks)
+  // Update particle effects (sparks, tire smoke, gravel dust, rain & wet spray, skidmarks)
   particles.update(
     dt,
     physics.position,
@@ -489,7 +519,8 @@ function animate(now: number) {
     physics.steerAngle,
     telemetry.lateralG,
     telemetry.onCurb,
-    telemetry.offTrack
+    telemetry.offTrack,
+    selectedWeather === 'wet'
   );
 
   // Keep directional shadow box centered on the car

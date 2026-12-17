@@ -76,6 +76,13 @@ export class ParticleSystem {
   private skidDummy = new THREE.Object3D();
   private lastSkidPos = new THREE.Vector3(0, -999, 0);
 
+  // 5. 3D Falling Rain Streaks (Wet Weather)
+  private readonly rainCount = 720;
+  private rainOffsets: Float32Array;
+  private rainPositions: Float32Array;
+  private rainGeo: THREE.BufferGeometry;
+  private rainLines: THREE.LineSegments;
+
   constructor() {
     // 1. High-Definition Titanium Spark Streaks
     this.sparkPositions = new Float32Array(this.maxSparks * 2 * 3);
@@ -155,6 +162,27 @@ export class ParticleSystem {
     }
     this.skidMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.skidMesh);
+
+    // 5. 3D Falling Rain Streaks
+    this.rainOffsets = new Float32Array(this.rainCount * 3);
+    this.rainPositions = new Float32Array(this.rainCount * 2 * 3);
+    for (let i = 0; i < this.rainCount; i++) {
+      this.rainOffsets[i * 3] = (Math.random() - 0.5) * 56;
+      this.rainOffsets[i * 3 + 1] = Math.random() * 24;
+      this.rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 56;
+    }
+    this.rainGeo = new THREE.BufferGeometry();
+    this.rainGeo.setAttribute('position', new THREE.BufferAttribute(this.rainPositions, 3));
+    const rainMat = new THREE.LineBasicMaterial({
+      color: 0xcbd5e1,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false
+    });
+    this.rainLines = new THREE.LineSegments(this.rainGeo, rainMat);
+    this.rainLines.frustumCulled = false;
+    this.rainLines.visible = false;
+    this.group.add(this.rainLines);
   }
 
   private spawnSpark(x: number, y: number, z: number, vx: number, vy: number, vz: number) {
@@ -242,8 +270,35 @@ export class ParticleSystem {
     steerAngle: number,
     lateralG: number,
     onCurb: boolean,
-    offTrack: boolean
+    offTrack: boolean,
+    isWet = false
   ) {
+    // 0. Update 3D falling rain around the car when wet
+    this.rainLines.visible = isWet;
+    if (isWet) {
+      for (let i = 0; i < this.rainCount; i++) {
+        let oy = this.rainOffsets[i * 3 + 1] - 32 * dt;
+        let ox = this.rainOffsets[i * 3] - 2.5 * dt;
+        if (oy < 0) {
+          oy += 24;
+          ox = (Math.random() - 0.5) * 56;
+          this.rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 56;
+        }
+        this.rainOffsets[i * 3] = ox;
+        this.rainOffsets[i * 3 + 1] = oy;
+        const px = carPos.x + ox;
+        const py = carPos.y + oy;
+        const pz = carPos.z + this.rainOffsets[i * 3 + 2];
+        const b = i * 6;
+        this.rainPositions[b] = px;
+        this.rainPositions[b + 1] = py;
+        this.rainPositions[b + 2] = pz;
+        this.rainPositions[b + 3] = px + 0.14;
+        this.rainPositions[b + 4] = py + 1.15;
+        this.rainPositions[b + 5] = pz + 0.08;
+      }
+      (this.rainGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    }
     const sinH = Math.sin(heading);
     const cosH = Math.cos(heading);
     const leftX = cosH;
@@ -309,6 +364,22 @@ export class ParticleSystem {
             -cosH * (6 + Math.random() * 8) + (Math.random() - 0.5) * 3.5
           );
         }
+      }
+    } else if (isWet && speedKmh > 42) {
+      // Rooster-tail water spray behind rear wheels
+      this.dustMat.color.setHex(0xcbd5e1);
+      const sprayRatio = Math.min(1.6, speedKmh / 180);
+      for (const side of [-0.84, 0.84]) {
+        const wx = carPos.x - sinH * 1.8 + leftX * side;
+        const wz = carPos.z - cosH * 1.8 + leftZ * side;
+        this.spawnDust(
+          wx + (Math.random() - 0.5) * 0.28,
+          carPos.y + 0.22,
+          wz + (Math.random() - 0.5) * 0.28,
+          -sinH * (7 + Math.random() * 6) * sprayRatio + (Math.random() - 0.5) * 2.0,
+          1.4 + Math.random() * 2.4 * sprayRatio,
+          -cosH * (7 + Math.random() * 6) * sprayRatio + (Math.random() - 0.5) * 2.0
+        );
       }
     } else if (brake > 0.65 && speedKmh > 95) {
       this.dustMat.color.setHex(0xe2e8f0);

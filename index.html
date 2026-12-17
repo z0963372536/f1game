@@ -63,6 +63,11 @@
             </button>
           </div>
 
+          <div class="weather-selector" id="weather-selector">
+            <button class="weather-btn active" data-weather="dry" type="button">☀️ 晴天 DRY</button>
+            <button class="weather-btn" data-weather="wet" type="button">🌧️ 雨天 WET</button>
+          </div>
+
           <div class="controls-grid">
             <div class="control-box">
               <h3>電腦鍵盤</h3>
@@ -111,6 +116,13 @@
           <div class="light-pod"><span class="lamp"></span><span class="lamp"></span></div>
         </div>
         <div id="lights-text" class="lights-text">READY</div>
+        <div id="launch-rpm-wrap" class="launch-rpm-wrap">
+          <div class="launch-rpm-label">LAUNCH RPM · 踩住油門維持綠區</div>
+          <div class="launch-rpm-track">
+            <div class="launch-sweet-zone"></div>
+            <div id="launch-rpm-fill" class="launch-rpm-fill"></div>
+          </div>
+        </div>
       </div>
 
       <!-- Racing HUD -->

@@ -175,6 +175,77 @@ button {
   box-shadow: 0 0 14px rgba(220, 0, 0, 0.25);
 }
 
+.weather-selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.weather-btn {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.weather-btn.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.18);
+  color: #f8fafc;
+}
+
+.launch-rpm-wrap {
+  margin-top: 10px;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.launch-rpm-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #cbd5e1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.launch-rpm-track {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.launch-sweet-zone {
+  position: absolute;
+  left: 59%;
+  width: 26%;
+  top: 0;
+  bottom: 0;
+  background: rgba(34, 197, 94, 0.42);
+  border-left: 1.5px solid #4ade80;
+  border-right: 1.5px solid #4ade80;
+}
+
+.launch-rpm-fill {
+  position: relative;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #4ade80, #ef4444);
+  transition: width 0.04s linear;
+}
+
 .controls-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

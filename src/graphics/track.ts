@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { GameTextures } from './textures';
-import type { TrackId, TrackSample } from '../types';
+import type { TrackId, TrackSample, WeatherMode } from '../types';
 import {
   buildCotaTower,
   buildCotaTurn1Flag,
@@ -320,7 +320,11 @@ function getTrackControlPoints(trackId: TrackId): THREE.Vector3[] {
   ];
 }
 
-export function createF1Track(textures: GameTextures, trackId: TrackId = 'classic'): TrackData {
+export function createF1Track(
+  textures: GameTextures,
+  trackId: TrackId = 'classic',
+  weather: WeatherMode = 'dry'
+): TrackData {
   const group = new THREE.Group();
   const trackWidth = 15.0;
   const halfW = trackWidth / 2;
@@ -416,15 +420,16 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
   group.add(runoff);
 
   // 3. Main Asphalt Track Ribbon
+  const isWet = weather === 'wet';
   const asphaltGeo = buildRibbonGeometry(samples, () => -halfW, () => halfW, 0.0, 16);
   const asphaltMat = new THREE.MeshStandardMaterial({
     map: textures.asphaltMap,
-    roughnessMap: textures.asphaltRoughness,
+    roughnessMap: isWet ? undefined : textures.asphaltRoughness,
     bumpMap: textures.asphaltBump,
-    bumpScale: 0.035,
-    roughness: 0.94,
-    metalness: 0.02,
-    envMapIntensity: 0.55,
+    bumpScale: isWet ? 0.018 : 0.035,
+    roughness: isWet ? 0.18 : 0.94,
+    metalness: isWet ? 0.30 : 0.02,
+    envMapIntensity: isWet ? 1.7 : 0.55,
     side: THREE.DoubleSide
   });
   const asphalt = new THREE.Mesh(asphaltGeo, asphaltMat);
