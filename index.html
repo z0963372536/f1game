@@ -218,19 +218,6 @@
 
         <div id="hud-toast" class="hud-toast hidden"></div>
 
-        <!-- Race Finish Results Overlay -->
-        <div id="race-results-overlay" class="overlay hidden">
-          <div class="results-card">
-            <div class="badge">GRAND PRIX FINISH</div>
-            <h2 id="results-headline">🏆 P1 · 冠軍！</h2>
-            <div id="results-list" class="results-list"></div>
-            <div class="results-actions">
-              <button id="btn-race-again" class="btn-primary" type="button">再比一場</button>
-              <button id="btn-results-menu" class="hud-btn results-menu-btn" type="button">返回選單</button>
-            </div>
-          </div>
-        </div>
-
         <!-- Top Right: Minimap -->
         <div class="hud-panel minimap-panel">
           <canvas id="minimap-canvas" width="120" height="176"></canvas>
@@ -363,6 +350,19 @@
             <button id="touch-throttle-btn" class="touch-btn pedal-btn throttle" aria-label="油門">
               <span>GAS</span>
             </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Race Finish Results Overlay (outside #hud so clicks always work) -->
+      <div id="race-results-overlay" class="overlay hidden">
+        <div class="results-card">
+          <div class="badge">GRAND PRIX FINISH</div>
+          <h2 id="results-headline">🏆 1st Place 完賽！</h2>
+          <div id="results-list" class="results-list"></div>
+          <div class="results-actions">
+            <button id="btn-race-again" class="btn-primary" type="button">再比一場</button>
+            <button id="btn-results-menu" class="hud-btn results-menu-btn" type="button">返回選單</button>
           </div>
         </div>
       </div>

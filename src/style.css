@@ -303,7 +303,7 @@ button {
 
 .race-pos-floating {
   position: fixed;
-  top: calc(max(12px, env(safe-area-inset-top)) + 146px);
+  top: calc(max(12px, env(safe-area-inset-top)) + 168px);
   left: max(16px, env(safe-area-inset-left));
   display: flex;
   align-items: baseline;
@@ -347,7 +347,7 @@ button {
 
 @media (max-height: 520px), (pointer: coarse) {
   .race-pos-floating {
-    top: calc(max(10px, env(safe-area-inset-top)) + 120px);
+    top: calc(max(10px, env(safe-area-inset-top)) + 138px);
   }
 
   .race-pos-num {
@@ -367,6 +367,7 @@ button {
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
   text-align: center;
+  pointer-events: auto;
 }
 
 .results-card h2 {

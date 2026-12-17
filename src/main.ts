@@ -509,7 +509,7 @@ const getSortedStandings = (): RaceParticipantState[] => {
     lateralVel: physics.lateralVel,
     lap: physics.getLapNumber(),
     progress: physics.getProgress(),
-    totalDistance: physics.getTotalDistance(),
+    totalDistance: playerFinished ? selectedLaps * track.totalLength : physics.getTotalDistance(),
     finished: playerFinished,
     finishTimeMs: playerFinishTimeMs,
     bestLapMs: null
@@ -559,6 +559,9 @@ const showRaceResults = () => {
         const gapDist = Math.max(0, leaderDist - s.totalDistance);
         const estGapSec = gapDist / Math.max(58, s.speedMs);
         timeText = `+${estGapSec.toFixed(3)}s`;
+      } else if (idx > 0 && standings[0]?.finishTimeMs !== null) {
+        const diffSec = Math.max(0, (s.finishTimeMs - standings[0].finishTimeMs) / 1000);
+        timeText = `+${diffSec.toFixed(3)}s`;
       }
       return `
       <div class="result-row ${s.isPlayer ? 'player' : ''}">
