@@ -3,8 +3,8 @@ import {
   formatMedalBadge,
   getMedalForTime,
   getNextTargetForTime,
-  loadTrackRecord,
-  TRACK_MEDAL_TARGETS
+  getTargetsForWeather,
+  loadTimeTrialForWeather
 } from '../records/trackRecords';
 import type { CameraMode, TelemetryState, TrackId, WeatherMode } from '../types';
 
@@ -88,6 +88,7 @@ export class HudManager {
   private totalDistanceKm = 82808.9;
   private lastTickTime = performance.now();
   private trackId: TrackId = 'classic';
+  private weather: WeatherMode = 'dry';
 
   constructor(track: TrackData, trackId: TrackId = 'classic') {
     this.trackId = trackId;
@@ -102,11 +103,13 @@ export class HudManager {
   }
 
   public setWeather(weather: WeatherMode) {
+    this.weather = weather;
     const isWet = weather === 'wet';
     this.tireCompounds.forEach((el) => {
       el.textContent = isWet ? 'W' : 'SS';
       el.style.color = isWet ? '#38bdf8' : '';
     });
+    this.refreshMenuTrackRecords();
   }
 
   public refreshMenuTrackRecords() {
@@ -120,15 +123,16 @@ export class HudManager {
         recEl.className = 'track-record';
         card.appendChild(recEl);
       }
-      const rec = loadTrackRecord(id);
-      const medal = getMedalForTime(id, rec.bestLapMs);
+      const rec = loadTimeTrialForWeather(id, this.weather);
+      const medal = getMedalForTime(id, rec.bestLapMs, this.weather);
       recEl.classList.remove('medal-gold', 'medal-silver', 'medal-bronze');
       if (rec.bestLapMs !== null) {
         if (medal) recEl.classList.add(`medal-${medal}`);
         const badge = medal ? `${formatMedalBadge(medal)} · ` : '';
         recEl.textContent = `${badge}BEST ${formatLapTime(rec.bestLapMs)}`;
       } else {
-        recEl.textContent = `🥇 GOLD ${formatLapTime(TRACK_MEDAL_TARGETS[id].goldMs)}`;
+        const targets = getTargetsForWeather(id, this.weather);
+        recEl.textContent = `🥇 GOLD ${formatLapTime(targets.goldMs)}`;
       }
     });
   }
@@ -247,8 +251,8 @@ export class HudManager {
     this.bestLapEl.textContent = formatLapTime(t.bestLapTimeMs);
     this.lastLapEl.textContent = formatLapTime(t.lastLapTimeMs);
 
-    const earnedMedal = getMedalForTime(this.trackId, t.bestLapTimeMs);
-    const nextTarget = getNextTargetForTime(this.trackId, t.bestLapTimeMs);
+    const earnedMedal = getMedalForTime(this.trackId, t.bestLapTimeMs, this.weather);
+    const nextTarget = getNextTargetForTime(this.trackId, t.bestLapTimeMs, this.weather);
     const tierIcon = nextTarget.tier === 'gold' ? '🥇' : nextTarget.tier === 'silver' ? '🥈' : '🥉';
     if (earnedMedal === 'gold') {
       this.targetLabelEl.textContent = 'MEDAL';

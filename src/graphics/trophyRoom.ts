@@ -7,7 +7,9 @@ import {
   loadTrackRecord,
   type MedalTier
 } from '../records/trackRecords';
-import type { TrackId } from '../types';
+import type { TrackId, WeatherMode } from '../types';
+
+export type GalleryMode = 'trophies' | 'medals';
 
 export interface TrophyTrackMeta {
   id: TrackId;
@@ -74,7 +76,7 @@ function createCheckeredTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 1);
+  tex.repeat.set(1, 1);
   return tex;
 }
 
@@ -185,10 +187,85 @@ function createChampionsCupGeometry(): THREE.LatheGeometry {
   return new THREE.LatheGeometry(pts, 64);
 }
 
+function createMedalPlaqueTexture(
+  title: string,
+  weather: WeatherMode,
+  tier: MedalTier | null,
+  bestLapMs: number | null
+): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 480;
+  c.height = 560;
+  const ctx = c.getContext('2d')!;
+
+  // Brushed metallic award plaque background (matching YouTube Creator Award style)
+  const bg = ctx.createLinearGradient(0, 0, 480, 560);
+  if (tier === 'gold') {
+    bg.addColorStop(0, '#a87e22');
+    bg.addColorStop(0.5, '#e8c45e');
+    bg.addColorStop(1, '#8c6614');
+  } else if (tier === 'silver') {
+    bg.addColorStop(0, '#64748b');
+    bg.addColorStop(0.5, '#cbd5e1');
+    bg.addColorStop(1, '#475569');
+  } else if (tier === 'bronze') {
+    bg.addColorStop(0, '#7c4418');
+    bg.addColorStop(0.5, '#c77c42');
+    bg.addColorStop(1, '#5e310e');
+  } else {
+    bg.addColorStop(0, '#1e2430');
+    bg.addColorStop(0.5, '#2b3342');
+    bg.addColorStop(1, '#161b24');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 480, 560);
+
+  // Subtle metallic bevel border
+  ctx.strokeStyle = tier ? 'rgba(255,255,255,0.42)' : 'rgba(148,163,184,0.22)';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(10, 10, 460, 540);
+
+  // Weather tag at top
+  ctx.fillStyle = tier ? '#111827' : '#94a3b8';
+  ctx.font = 'bold 20px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(weather === 'wet' ? '🌧 WET TIME TRIAL' : '☀ DRY TIME TRIAL', 240, 36);
+
+  // Lower engraved award text area (below the 3D circuit window)
+  ctx.fillStyle = tier ? '#111827' : '#cbd5e1';
+  ctx.font = 'bold 28px "Segoe UI", sans-serif';
+  ctx.fillText(title.toUpperCase(), 240, 382);
+
+  let timeStr = '--:--.---';
+  if (bestLapMs !== null && Number.isFinite(bestLapMs)) {
+    const totalMs = Math.max(0, Math.round(bestLapMs));
+    const mins = Math.floor(totalMs / 60000);
+    const secs = Math.floor((totalMs % 60000) / 1000);
+    const millis = totalMs % 1000;
+    timeStr = `${mins}:${String(secs).padStart(2, '0')}.${String(millis).padStart(3, '0')}`;
+  }
+
+  ctx.font = 'bold 44px monospace';
+  ctx.fillText(timeStr, 240, 442);
+
+  ctx.font = 'bold 22px "Segoe UI", sans-serif';
+  ctx.fillStyle = tier ? '#292524' : '#64748b';
+  ctx.fillText(tier ? formatMedalBadge(tier) : '尚未達標', 240, 494);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export interface TrophyRoomController {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   refreshTrophies: () => void;
+  setGalleryMode: (mode: GalleryMode) => void;
+  getGalleryMode: () => GalleryMode;
+  setMedalWeather: (w: WeatherMode) => void;
+  getMedalWeather: () => WeatherMode;
   setFocusIndex: (idx: number) => void;
   getFocusIndex: () => number;
   addOrbitDelta: (dx: number, dy: number) => void;
@@ -308,6 +385,204 @@ export function createTrophyRoom(renderer: THREE.WebGLRenderer): TrophyRoomContr
   const entries: PedestalEntry[] = [];
   const arcRadius = 5.4;
   const arcSpan = Math.PI * 0.68;
+
+  // Opposite Side: Luxury 3D Time-Trial Medal Wall (6 tracks x Dry & Wet = 12 Crystal Medals)
+  const medalWallGroup = new THREE.Group();
+  medalWallGroup.position.set(0, 0, 7.6);
+  medalWallGroup.rotation.y = Math.PI; // face -Z toward center of room
+  scene.add(medalWallGroup);
+
+  const wallBacking = new THREE.Mesh(
+    new THREE.BoxGeometry(11.6, 4.45, 0.24),
+    new THREE.MeshStandardMaterial({
+      color: 0x0f131c,
+      roughness: 0.35,
+      metalness: 0.45,
+      envMapIntensity: 0.8
+    })
+  );
+  wallBacking.position.set(0, 2.22, -0.15);
+  wallBacking.receiveShadow = true;
+  medalWallGroup.add(wallBacking);
+
+  const wallTrimTop = new THREE.Mesh(new THREE.BoxGeometry(11.7, 0.08, 0.3), brushedSteelMat);
+  wallTrimTop.position.set(0, 4.48, -0.14);
+  medalWallGroup.add(wallTrimTop);
+
+  const crystalUnlockedMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.06,
+    metalness: 0.12,
+    transmission: 0.55,
+    thickness: 0.2,
+    ior: 1.52,
+    transparent: true,
+    opacity: 0.84,
+    envMapIntensity: 2.2
+  });
+  const crystalLockedMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.5,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.28
+  });
+
+  const wallLight = new THREE.DirectionalLight(0xf8fafc, 1.45);
+  wallLight.position.set(0, 5.2, 2.2);
+  wallLight.target.position.set(0, 2.0, 7.6);
+  scene.add(wallLight);
+  scene.add(wallLight.target);
+
+  interface MedalEntry {
+    meta: TrophyTrackMeta;
+    weather: WeatherMode;
+    worldPos: THREE.Vector3;
+    discMesh: THREE.Mesh;
+    wreathMeshes: THREE.Mesh[];
+    circuitMesh: THREE.Mesh;
+    plaqueMesh: THREE.Mesh;
+  }
+
+  const medalEntries: MedalEntry[] = [];
+  const medalDiscGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.036, 42);
+  medalDiscGeo.rotateX(Math.PI / 2);
+
+  // Pointed laurel leaf geometry + waving checkered flag geometry
+  const leafShape = new THREE.Shape();
+  leafShape.moveTo(0, 0);
+  leafShape.quadraticCurveTo(0.022, 0.028, 0, 0.064);
+  leafShape.quadraticCurveTo(-0.022, 0.028, 0, 0);
+  const leafGeo = new THREE.ExtrudeGeometry(leafShape, {
+    depth: 0.006,
+    bevelEnabled: true,
+    bevelThickness: 0.002,
+    bevelSize: 0.002,
+    bevelSegments: 2
+  });
+
+  const flagGeo = new THREE.PlaneGeometry(0.145, 0.095, 8, 5);
+  const fPos = flagGeo.getAttribute('position');
+  for (let i = 0; i < fPos.count; i++) {
+    const x = fPos.getX(i);
+    const y = fPos.getY(i);
+    const u = (x + 0.0725) / 0.145; // 0 at pole edge .. 1 at outer tip
+    fPos.setZ(i, Math.sin(u * Math.PI * 1.6) * 0.016);
+    fPos.setY(i, y - u * u * 0.022); // natural outward flag droop
+  }
+  flagGeo.computeVertexNormals();
+  const poleGeo = new THREE.CylinderGeometry(0.0055, 0.0055, 0.22, 8);
+
+  TROPHY_TRACKS.forEach((meta, idx) => {
+    const colX = (idx - (TROPHY_TRACKS.length - 1) / 2) * 1.78;
+    const outline = getTrackOutlinePoints(meta.id);
+    const pts3d = outline.map((v) => new THREE.Vector3(v.x * 0.34, -v.y * 0.34, 0));
+    const mCurve = new THREE.CatmullRomCurve3(pts3d, true, 'catmullrom', 0.45);
+    const mCircuitGeo = new THREE.TubeGeometry(mCurve, 140, 0.012, 8, true);
+
+    (['dry', 'wet'] as WeatherMode[]).forEach((weather, rowIdx) => {
+      const rowY = rowIdx === 0 ? 3.22 : 1.44;
+
+      const medalGroup = new THREE.Group();
+      medalGroup.position.set(colX, rowY, 0.04);
+      medalWallGroup.add(medalGroup);
+
+      const plaqueMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.24, 1.45, 0.045),
+        new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0.62, envMapIntensity: 1.3 })
+      );
+      plaqueMesh.castShadow = true;
+      medalGroup.add(plaqueMesh);
+
+      const windowBack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.86, 0.72, 0.018),
+        obsidianMat
+      );
+      windowBack.position.set(0, 0.22, 0.024);
+      medalGroup.add(windowBack);
+
+      const discMesh = new THREE.Mesh(medalDiscGeo, crystalUnlockedMat);
+      discMesh.position.set(0, 0.21, 0.036);
+      medalGroup.add(discMesh);
+
+      // 3D Golden Laurel Wreath around the crystal disc (open at the top for flags)
+      const wreathGroup = new THREE.Group();
+      wreathGroup.position.set(0, 0.21, 0.056);
+      medalGroup.add(wreathGroup);
+
+      const wreathMeshes: THREE.Mesh[] = [];
+      const wreathR = 0.285;
+      for (const side of [-1, 1]) {
+        const stemPts: THREE.Vector3[] = [];
+        for (let s = 0; s <= 12; s++) {
+          const frac = s / 12;
+          const theta = -Math.PI * 0.52 + frac * Math.PI * 0.84; // bottom to upper-side
+          stemPts.push(
+            new THREE.Vector3(
+              side * Math.cos(theta) * wreathR,
+              Math.sin(theta) * wreathR,
+              0
+            )
+          );
+        }
+        const stemMesh = new THREE.Mesh(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(stemPts), 24, 0.007, 6, false),
+          goldMat
+        );
+        wreathGroup.add(stemMesh);
+        wreathMeshes.push(stemMesh);
+
+        // Add mirror-symmetric alternating inner & outer laurel leaves along the stem
+        for (let l = 1; l <= 10; l++) {
+          const frac = l / 11;
+          const theta = -Math.PI * 0.48 + frac * Math.PI * 0.78;
+          const lx = side * Math.cos(theta) * wreathR;
+          const ly = Math.sin(theta) * wreathR;
+          const tx = -side * Math.sin(theta);
+          const ty = Math.cos(theta);
+          const stemAngle = Math.atan2(ty, tx) - Math.PI / 2;
+          for (const leafSide of [-1, 1]) {
+            const leaf = new THREE.Mesh(leafGeo, goldMat);
+            leaf.position.set(lx, ly, 0.002);
+            leaf.rotation.z = stemAngle + leafSide * 0.48;
+            leaf.scale.setScalar(0.85 + (1 - frac) * 0.32);
+            wreathGroup.add(leaf);
+            wreathMeshes.push(leaf);
+          }
+        }
+      }
+
+      // Waving Crossed Checkered Flags crowning the top gap of the laurel wreath
+      const topFlagsGroup = new THREE.Group();
+      topFlagsGroup.position.set(0, 0.48, 0.064);
+      medalGroup.add(topFlagsGroup);
+      for (const dir of [-1, 1]) {
+        const pole = new THREE.Mesh(poleGeo, brushedSteelMat);
+        pole.rotation.z = dir * -0.52;
+        topFlagsGroup.add(pole);
+
+        const flag = new THREE.Mesh(flagGeo, checkeredMat);
+        flag.position.set(dir * -0.072, 0.048, 0.006);
+        flag.rotation.z = dir * -0.25;
+        if (dir < 0) flag.scale.x = -1;
+        topFlagsGroup.add(flag);
+      }
+
+      const circuitMesh = new THREE.Mesh(mCircuitGeo, goldMat);
+      circuitMesh.position.set(0, 0.21, 0.068);
+      medalGroup.add(circuitMesh);
+
+      medalEntries.push({
+        meta,
+        weather,
+        worldPos: new THREE.Vector3(-colX, 2.33, 7.5),
+        discMesh,
+        wreathMeshes,
+        circuitMesh,
+        plaqueMesh
+      });
+    });
+  });
 
   TROPHY_TRACKS.forEach((meta, idx) => {
     const t = idx / (TROPHY_TRACKS.length - 1);
@@ -517,10 +792,37 @@ export function createTrophyRoom(renderer: THREE.WebGLRenderer): TrophyRoomContr
       oldMat.map = createBasePlaqueTexture(e.meta.name, tier);
       oldMat.needsUpdate = true;
     }
+
+    for (const m of medalEntries) {
+      const rec = loadTrackRecord(m.meta.id);
+      const bestMs = m.weather === 'wet' ? (rec.wetBestLapMs ?? null) : rec.bestLapMs;
+      const tier = getMedalForTime(m.meta.id, bestMs, m.weather);
+      const metal =
+        tier === 'gold'
+          ? goldMat
+          : tier === 'silver'
+            ? silverMat
+            : tier === 'bronze'
+              ? bronzeMat
+              : lockedMat;
+
+      m.discMesh.material = tier ? crystalUnlockedMat : crystalLockedMat;
+      for (const wm of m.wreathMeshes) {
+        wm.material = metal;
+      }
+      m.circuitMesh.material = metal;
+
+      const oldMat = m.plaqueMesh.material as THREE.MeshStandardMaterial;
+      oldMat.map?.dispose();
+      oldMat.map = createMedalPlaqueTexture(m.meta.name, m.weather, tier, bestMs);
+      oldMat.needsUpdate = true;
+    }
   };
 
   refreshTrophies();
 
+  let galleryMode: GalleryMode = 'trophies';
+  let medalWeather: WeatherMode = 'dry';
   let focusIdx = 0;
   let orbitYaw = 0;
   let orbitPitch = 0.08;
@@ -531,6 +833,17 @@ export function createTrophyRoom(renderer: THREE.WebGLRenderer): TrophyRoomContr
     scene,
     camera,
     refreshTrophies,
+    setGalleryMode: (mode: GalleryMode) => {
+      galleryMode = mode;
+      orbitYaw = 0;
+      orbitPitch = 0.04;
+    },
+    getGalleryMode: () => galleryMode,
+    setMedalWeather: (w: WeatherMode) => {
+      medalWeather = w;
+      orbitYaw = 0;
+    },
+    getMedalWeather: () => medalWeather,
     setFocusIndex: (idx: number) => {
       focusIdx = ((idx % entries.length) + entries.length) % entries.length;
       orbitYaw = 0;
@@ -541,28 +854,44 @@ export function createTrophyRoom(renderer: THREE.WebGLRenderer): TrophyRoomContr
       orbitPitch = THREE.MathUtils.clamp(orbitPitch + dy * 0.005, -0.05, 0.55);
     },
     update: (dt: number, elapsed: number) => {
-      const targetEntry = entries[focusIdx];
       entries.forEach((e, i) => {
-        const tier = getMedalForTime(e.meta.id, loadTrackRecord(e.meta.id).bestLapMs);
-        const gpRank = loadTrackRecord(e.meta.id).bestRaceRank;
-        if (tier || (gpRank && gpRank <= 3)) {
+        const tier = getTrophyTierForTrack(e.meta.id);
+        if (tier) {
           e.trophyGroup.rotation.y = Math.sin(elapsed * 0.6 + i) * 0.22;
         } else {
           e.trophyGroup.rotation.y = 0;
         }
       });
 
-      const baseAngle = (focusIdx / (entries.length - 1) - 0.5) * arcSpan;
-      const camYaw = -baseAngle + orbitYaw;
-      const dist = 2.45;
-      const desiredCam = new THREE.Vector3(
-        targetEntry.pos.x + Math.sin(camYaw) * dist,
-        targetEntry.pos.y + 0.14 + orbitPitch * 1.3,
-        targetEntry.pos.z + Math.cos(camYaw) * dist
-      );
+      let desiredLook: THREE.Vector3;
+      let desiredCam: THREE.Vector3;
+
+      if (galleryMode === 'medals') {
+        const colX = -((focusIdx - (TROPHY_TRACKS.length - 1) / 2) * 1.78);
+        const targetY = medalWeather === 'dry' ? 3.22 : 1.44;
+        desiredLook = new THREE.Vector3(colX, targetY, 7.56);
+        const camYaw = Math.PI + orbitYaw;
+        const dist = 2.95;
+        desiredCam = new THREE.Vector3(
+          desiredLook.x + Math.sin(camYaw) * dist,
+          desiredLook.y + orbitPitch * 0.8,
+          desiredLook.z + Math.cos(camYaw) * dist
+        );
+      } else {
+        const targetEntry = entries[focusIdx];
+        const baseAngle = (focusIdx / (entries.length - 1) - 0.5) * arcSpan;
+        const camYaw = -baseAngle + orbitYaw;
+        const dist = 2.45;
+        desiredLook = targetEntry.pos;
+        desiredCam = new THREE.Vector3(
+          targetEntry.pos.x + Math.sin(camYaw) * dist,
+          targetEntry.pos.y + 0.14 + orbitPitch * 1.3,
+          targetEntry.pos.z + Math.cos(camYaw) * dist
+        );
+      }
 
       const lerpAlpha = 1 - Math.exp(-7.5 * dt);
-      currentLook.lerp(targetEntry.pos, lerpAlpha);
+      currentLook.lerp(desiredLook, lerpAlpha);
       currentCamPos.lerp(desiredCam, lerpAlpha);
       camera.position.copy(currentCamPos);
       camera.lookAt(currentLook);

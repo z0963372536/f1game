@@ -25,9 +25,10 @@ import {
   formatMedalBadge,
   getMedalForTime,
   getTrophyTierForTrack,
+  loadTimeTrialForWeather,
   loadTrackRecord,
   saveRaceResultRecord,
-  saveTrackRecord
+  saveTimeTrialRecord
 } from './records/trackRecords';
 import {
   TEAM_PRESETS,
@@ -79,6 +80,11 @@ const btnTrophyNext = document.getElementById('btn-trophy-next')!;
 const trophyTrackNameEl = document.getElementById('trophy-track-name')!;
 const trophyTierBadgeEl = document.getElementById('trophy-tier-badge')!;
 const trophyStatsLineEl = document.getElementById('trophy-stats-line')!;
+const btnGalleryTrophies = document.getElementById('btn-gallery-trophies')!;
+const btnGalleryMedals = document.getElementById('btn-gallery-medals')!;
+const medalWeatherSwitch = document.getElementById('medal-weather-switch')!;
+const btnMedalDry = document.getElementById('btn-medal-dry')!;
+const btnMedalWet = document.getElementById('btn-medal-wet')!;
 
 // 1. Renderer
 const renderer = new THREE.WebGLRenderer({
@@ -190,14 +196,10 @@ const createPhysicsForTrack = (targetTrack: typeof track, trackId: TrackId) =>
     targetTrack,
     (lapMs, isBest, bestProfile, bestGhostFrames) => {
       const secs = (lapMs / 1000).toFixed(3);
-      const medal = getMedalForTime(trackId, lapMs);
+      const medal = getMedalForTime(trackId, lapMs, selectedWeather);
       const medalTag = medal ? ` · ${formatMedalBadge(medal)}` : '';
       if (isBest && selectedMode === 'timetrial') {
-        saveTrackRecord(trackId, {
-          bestLapMs: lapMs,
-          bestProfile,
-          ghostFrames: bestGhostFrames
-        });
+        saveTimeTrialRecord(trackId, selectedWeather, lapMs, bestProfile, bestGhostFrames);
         hud.refreshMenuTrackRecords();
       }
       if (selectedMode === 'race') {
@@ -227,7 +229,7 @@ const createPhysicsForTrack = (targetTrack: typeof track, trackId: TrackId) =>
         navigator.vibrate(Math.round(25 + intensity * 45));
       }
     },
-    loadTrackRecord(trackId)
+    loadTimeTrialForWeather(trackId, selectedWeather)
   );
 
 let physics = createPhysicsForTrack(track, selectedTrackId);
@@ -712,15 +714,61 @@ const updateTrophyCardInfo = () => {
   const idx = trophyRoom.getFocusIndex();
   const meta = TROPHY_TRACKS[idx];
   const rec = loadTrackRecord(meta.id);
-  const tier = getTrophyTierForTrack(meta.id);
+  const gMode = trophyRoom.getGalleryMode();
   trophyTrackNameEl.textContent = meta.name;
-  trophyTierBadgeEl.className = `trophy-tier-pill ${tier ?? ''}`;
-  trophyTierBadgeEl.textContent = tier ? formatMedalBadge(tier) : '🔒 未解鎖';
-  const bestLapStr = rec.bestLapMs !== null ? formatRaceTime(rec.bestLapMs) : '--:--.---';
-  const bestRankStr = rec.bestRaceRank ? `P${rec.bestRaceRank}` : '--';
-  const winsStr = rec.raceWins ? ` · 冠軍 ×${rec.raceWins}` : '';
-  trophyStatsLineEl.textContent = `最佳單圈 ${bestLapStr} · 大獎賽最佳 ${bestRankStr}${winsStr}`;
+
+  if (gMode === 'medals') {
+    const dryMedal = getMedalForTime(meta.id, rec.bestLapMs, 'dry');
+    const wetMedal = getMedalForTime(meta.id, rec.wetBestLapMs ?? null, 'wet');
+    const bestTier = dryMedal ?? wetMedal;
+    trophyTierBadgeEl.className = `trophy-tier-pill ${bestTier ?? ''}`;
+    trophyTierBadgeEl.textContent = bestTier ? formatMedalBadge(bestTier) : '🔒 未達標';
+    const dryStr = rec.bestLapMs !== null ? formatRaceTime(rec.bestLapMs) : '--:--.---';
+    const wetStr =
+      rec.wetBestLapMs !== null && rec.wetBestLapMs !== undefined
+        ? formatRaceTime(rec.wetBestLapMs)
+        : '--:--.---';
+    trophyStatsLineEl.textContent = `☀ 晴天 ${dryStr} · 🌧 雨天 ${wetStr}`;
+  } else {
+    const tier = getTrophyTierForTrack(meta.id);
+    trophyTierBadgeEl.className = `trophy-tier-pill ${tier ?? ''}`;
+    trophyTierBadgeEl.textContent = tier ? formatMedalBadge(tier) : '🔒 未奪牌';
+    const bestRankStr = rec.bestRaceRank ? `P${rec.bestRaceRank}` : '--';
+    const winsStr = rec.raceWins ? ` · 冠軍 ×${rec.raceWins}` : '';
+    const bestRaceStr = rec.bestRaceTimeMs ? ` (${formatRaceTime(rec.bestRaceTimeMs)})` : '';
+    trophyStatsLineEl.textContent = `大獎賽最佳名次 ${bestRankStr}${bestRaceStr}${winsStr}`;
+  }
 };
+
+btnGalleryTrophies.addEventListener('click', () => {
+  trophyRoom.setGalleryMode('trophies');
+  btnGalleryTrophies.classList.add('active');
+  btnGalleryMedals.classList.remove('active');
+  medalWeatherSwitch.classList.add('hidden');
+  updateTrophyCardInfo();
+});
+
+btnGalleryMedals.addEventListener('click', () => {
+  trophyRoom.setGalleryMode('medals');
+  btnGalleryMedals.classList.add('active');
+  btnGalleryTrophies.classList.remove('active');
+  medalWeatherSwitch.classList.remove('hidden');
+  updateTrophyCardInfo();
+});
+
+btnMedalDry.addEventListener('click', () => {
+  trophyRoom.setMedalWeather('dry');
+  btnMedalDry.classList.add('active');
+  btnMedalWet.classList.remove('active');
+  updateTrophyCardInfo();
+});
+
+btnMedalWet.addEventListener('click', () => {
+  trophyRoom.setMedalWeather('wet');
+  btnMedalWet.classList.add('active');
+  btnMedalDry.classList.remove('active');
+  updateTrophyCardInfo();
+});
 
 btnTrophyRoom.addEventListener('click', () => {
   phase = 'trophy';

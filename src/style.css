@@ -475,6 +475,14 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gallery-mode-switch {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
 }
 
 .trophy-top-bar button,
