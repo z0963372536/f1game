@@ -68,7 +68,8 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance'
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const isMobileDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileDevice ? 1.35 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.98;
@@ -155,6 +156,7 @@ const clearAiCars = () => {
 };
 
 const particles = new ParticleSystem();
+particles.setMobileOptimization(isMobileDevice);
 scene.add(particles.group);
 
 const hud = new HudManager(track);

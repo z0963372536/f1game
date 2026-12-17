@@ -78,6 +78,8 @@ export class ParticleSystem {
 
   // 5. 3D Falling Rain Streaks (Wet Weather)
   private readonly rainCount = 720;
+  private activeRainCount = 720;
+  private isMobile = false;
   private rainOffsets: Float32Array;
   private rainPositions: Float32Array;
   private rainGeo: THREE.BufferGeometry;
@@ -185,6 +187,12 @@ export class ParticleSystem {
     this.group.add(this.rainLines);
   }
 
+  public setMobileOptimization(enabled: boolean) {
+    this.isMobile = enabled;
+    this.activeRainCount = enabled ? 240 : this.rainCount;
+    this.rainGeo.setDrawRange(0, this.activeRainCount * 2);
+  }
+
   private spawnSpark(x: number, y: number, z: number, vx: number, vy: number, vz: number) {
     const p = this.sparkPool[this.sparkIdx];
     this.sparkIdx = (this.sparkIdx + 1) % this.maxSparks;
@@ -276,7 +284,8 @@ export class ParticleSystem {
     // 0. Update 3D falling rain around the car when wet
     this.rainLines.visible = isWet;
     if (isWet) {
-      for (let i = 0; i < this.rainCount; i++) {
+      const rCount = this.activeRainCount;
+      for (let i = 0; i < rCount; i++) {
         let oy = this.rainOffsets[i * 3 + 1] - 32 * dt;
         let ox = this.rainOffsets[i * 3] - 2.5 * dt;
         if (oy < 0) {
@@ -368,14 +377,16 @@ export class ParticleSystem {
         }
       }
     } else if (isWet && speedKmh > 38) {
-      // Continuous silky F1 rooster-tail mist plume (overlapping soft translucent clouds)
+      // Continuous silky F1 rooster-tail mist plume (reduced overdraw on mobile GPUs)
       const sprayRatio = Math.min(1.5, speedKmh / 190);
-      this.dustMat.size = 4.6;
-      this.dustMat.opacity = 0.095;
+      this.dustMat.size = this.isMobile ? 3.2 : 4.6;
+      this.dustMat.opacity = this.isMobile ? 0.14 : 0.095;
       this.dustMat.color.setHex(0xe2e8f0);
 
       // Center diffuser + rear wheel cone expanding backward & upward
-      const plumeCount = Math.min(6, 2 + Math.floor(speedKmh / 55));
+      const plumeCount = this.isMobile
+        ? Math.min(2, 1 + Math.floor(speedKmh / 140))
+        : Math.min(6, 2 + Math.floor(speedKmh / 55));
       for (let k = 0; k < plumeCount; k++) {
         const spread = (Math.random() - 0.5) * 1.9;
         const backDist = 1.85 + Math.random() * 1.2;
@@ -390,26 +401,28 @@ export class ParticleSystem {
         p.vy = 1.3 + Math.random() * 2.1 * sprayRatio;
         p.vz = -cosH * (4 + Math.random() * 5) * sprayRatio + leftZ * spread * 0.85;
         p.life = 0;
-        p.maxLife = 1.15 + Math.random() * 0.65;
+        p.maxLife = this.isMobile ? 0.72 + Math.random() * 0.3 : 1.15 + Math.random() * 0.65;
         p.active = true;
       }
 
-      // Subtle front-wheel mist swept past sidepods (visible in T-Cam / Cockpit)
-      for (const side of [-0.92, 0.92]) {
-        if (Math.random() < 0.65) {
-          const fx = carPos.x + sinH * 1.35 + leftX * side;
-          const fz = carPos.z + cosH * 1.35 + leftZ * side;
-          const p = this.dustPool[this.dustIdx];
-          this.dustIdx = (this.dustIdx + 1) % this.maxDust;
-          p.x = fx;
-          p.y = carPos.y + 0.32;
-          p.z = fz;
-          p.vx = -sinH * (3.5 + Math.random() * 3) * sprayRatio + leftX * side * 1.5;
-          p.vy = 0.8 + Math.random() * 1.2 * sprayRatio;
-          p.vz = -cosH * (3.5 + Math.random() * 3) * sprayRatio + leftZ * side * 1.5;
-          p.life = 0;
-          p.maxLife = 0.75 + Math.random() * 0.35;
-          p.active = true;
+      // Subtle front-wheel mist swept past sidepods (desktop only to save mobile fill-rate)
+      if (!this.isMobile) {
+        for (const side of [-0.92, 0.92]) {
+          if (Math.random() < 0.65) {
+            const fx = carPos.x + sinH * 1.35 + leftX * side;
+            const fz = carPos.z + cosH * 1.35 + leftZ * side;
+            const p = this.dustPool[this.dustIdx];
+            this.dustIdx = (this.dustIdx + 1) % this.maxDust;
+            p.x = fx;
+            p.y = carPos.y + 0.32;
+            p.z = fz;
+            p.vx = -sinH * (3.5 + Math.random() * 3) * sprayRatio + leftX * side * 1.5;
+            p.vy = 0.8 + Math.random() * 1.2 * sprayRatio;
+            p.vz = -cosH * (3.5 + Math.random() * 3) * sprayRatio + leftZ * side * 1.5;
+            p.life = 0;
+            p.maxLife = 0.75 + Math.random() * 0.35;
+            p.active = true;
+          }
         }
       }
     } else if (brake > 0.65 && speedKmh > 95) {
