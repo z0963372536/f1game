@@ -110,11 +110,11 @@ export class CarPhysics {
   }
 
   public triggerLaunchBoost(throttle: number): 'perfect' | 'good' | 'normal' {
-    if (throttle > 0.35 && this.rpm >= 7800 && this.rpm <= 11200) {
+    if (this.rpm >= 7800 && this.rpm <= 11200) {
       this.speedMs = this.isWet ? 13.5 : 16.5;
       return 'perfect';
     }
-    if (throttle > 0.2 && this.rpm >= 5200) {
+    if (this.rpm >= 5500 || throttle > 0.25) {
       this.speedMs = this.isWet ? 7.5 : 9.0;
       return 'good';
     }
@@ -197,9 +197,13 @@ export class CarPhysics {
           accel -= brake * 12.0;
         }
       }
-    } else if (input.throttle > 0) {
-      // Rev engine on grid during countdown
-      this.rpm = THREE.MathUtils.lerp(this.rpm, 10800, 0.18);
+    } else {
+      // Featherable engine revving during countdown (climb when holding gas, drop when released)
+      if (input.throttle > 0) {
+        this.rpm = Math.min(MAX_RPM - 300, this.rpm + input.throttle * 5400 * clampedDt);
+      } else {
+        this.rpm = Math.max(IDLE_RPM, this.rpm - 4500 * clampedDt);
+      }
     }
 
     // Aerodynamic drag (reduced by 28% when DRS is open) + rolling resistance + gravel drag

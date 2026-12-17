@@ -54,8 +54,8 @@ export class ParticleSystem {
   private sparkGeo: THREE.BufferGeometry;
   private sparkIdx = 0;
 
-  // 2. Turbulent Dust & Tire Smoke Plumes
-  private readonly maxDust = 200;
+  // 2. Turbulent Dust / Tire Smoke / Wet Rooster-Tail Mist Plumes
+  private readonly maxDust = 480;
   private dustPool: Particle[] = [];
   private dustPositions: Float32Array;
   private dustGeo: THREE.BufferGeometry;
@@ -333,8 +333,10 @@ export class ParticleSystem {
       }
     }
 
-    // 2. Emit billowing sand/gravel dust + kicked-up pebbles (off-track) or tire smoke (braking)
+    // 2. Emit billowing sand/gravel dust (off-track), fine wet spray mist + droplets, or tire smoke (braking)
     if (offTrack && speedKmh > 20) {
+      this.dustMat.size = 1.45;
+      this.dustMat.opacity = 0.78;
       this.dustMat.color.setHex(0xc8b99e);
       const speedRatio = Math.min(1.5, speedKmh / 140);
       for (const side of [-0.85, 0.85]) {
@@ -365,23 +367,54 @@ export class ParticleSystem {
           );
         }
       }
-    } else if (isWet && speedKmh > 42) {
-      // Rooster-tail water spray behind rear wheels
-      this.dustMat.color.setHex(0xcbd5e1);
-      const sprayRatio = Math.min(1.6, speedKmh / 180);
-      for (const side of [-0.84, 0.84]) {
-        const wx = carPos.x - sinH * 1.8 + leftX * side;
-        const wz = carPos.z - cosH * 1.8 + leftZ * side;
-        this.spawnDust(
-          wx + (Math.random() - 0.5) * 0.28,
-          carPos.y + 0.22,
-          wz + (Math.random() - 0.5) * 0.28,
-          -sinH * (7 + Math.random() * 6) * sprayRatio + (Math.random() - 0.5) * 2.0,
-          1.4 + Math.random() * 2.4 * sprayRatio,
-          -cosH * (7 + Math.random() * 6) * sprayRatio + (Math.random() - 0.5) * 2.0
-        );
+    } else if (isWet && speedKmh > 38) {
+      // Continuous silky F1 rooster-tail mist plume (overlapping soft translucent clouds)
+      const sprayRatio = Math.min(1.5, speedKmh / 190);
+      this.dustMat.size = 4.6;
+      this.dustMat.opacity = 0.095;
+      this.dustMat.color.setHex(0xe2e8f0);
+
+      // Center diffuser + rear wheel cone expanding backward & upward
+      const plumeCount = Math.min(6, 2 + Math.floor(speedKmh / 55));
+      for (let k = 0; k < plumeCount; k++) {
+        const spread = (Math.random() - 0.5) * 1.9;
+        const backDist = 1.85 + Math.random() * 1.2;
+        const wx = carPos.x - sinH * backDist + leftX * spread;
+        const wz = carPos.z - cosH * backDist + leftZ * spread;
+        const p = this.dustPool[this.dustIdx];
+        this.dustIdx = (this.dustIdx + 1) % this.maxDust;
+        p.x = wx;
+        p.y = carPos.y + 0.42 + Math.random() * 0.45;
+        p.z = wz;
+        p.vx = -sinH * (4 + Math.random() * 5) * sprayRatio + leftX * spread * 0.85;
+        p.vy = 1.3 + Math.random() * 2.1 * sprayRatio;
+        p.vz = -cosH * (4 + Math.random() * 5) * sprayRatio + leftZ * spread * 0.85;
+        p.life = 0;
+        p.maxLife = 1.15 + Math.random() * 0.65;
+        p.active = true;
+      }
+
+      // Subtle front-wheel mist swept past sidepods (visible in T-Cam / Cockpit)
+      for (const side of [-0.92, 0.92]) {
+        if (Math.random() < 0.65) {
+          const fx = carPos.x + sinH * 1.35 + leftX * side;
+          const fz = carPos.z + cosH * 1.35 + leftZ * side;
+          const p = this.dustPool[this.dustIdx];
+          this.dustIdx = (this.dustIdx + 1) % this.maxDust;
+          p.x = fx;
+          p.y = carPos.y + 0.32;
+          p.z = fz;
+          p.vx = -sinH * (3.5 + Math.random() * 3) * sprayRatio + leftX * side * 1.5;
+          p.vy = 0.8 + Math.random() * 1.2 * sprayRatio;
+          p.vz = -cosH * (3.5 + Math.random() * 3) * sprayRatio + leftZ * side * 1.5;
+          p.life = 0;
+          p.maxLife = 0.75 + Math.random() * 0.35;
+          p.active = true;
+        }
       }
     } else if (brake > 0.65 && speedKmh > 95) {
+      this.dustMat.size = 1.45;
+      this.dustMat.opacity = 0.68;
       this.dustMat.color.setHex(0xe2e8f0);
       for (const side of [-0.84, 0.84]) {
         if (Math.random() < 0.6) {
