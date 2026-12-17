@@ -26,6 +26,8 @@ export class HudManager {
   private lapEl = document.getElementById('hud-lap')!;
   private totalLapsEl = document.getElementById('hud-total-laps')!;
   private posBadgeEl = document.getElementById('hud-pos-badge')!;
+  private posNumEl = document.getElementById('hud-pos-num')!;
+  private posTotalEl = document.getElementById('hud-pos-total')!;
   private sectorEl = document.getElementById('hud-sector')!;
   private currentLapEl = document.getElementById('hud-current-lap')!;
   private deltaEl = document.getElementById('hud-delta')!;
@@ -215,7 +217,14 @@ export class HudManager {
   public setRaceHud(isRace: boolean, positionRank: number, totalCars: number, totalLaps: number) {
     this.posBadgeEl.classList.toggle('hidden', !isRace);
     if (isRace) {
-      this.posBadgeEl.textContent = `POS ${positionRank}/${totalCars}`;
+      const suffix =
+        positionRank === 1 ? 'st' : positionRank === 2 ? 'nd' : positionRank === 3 ? 'rd' : 'th';
+      this.posNumEl.innerHTML = `${positionRank}<span style="font-size:0.46em;vertical-align:super;margin-left:1px">${suffix}</span>`;
+      this.posNumEl.classList.remove('p1', 'p2', 'p3');
+      if (positionRank === 1) this.posNumEl.classList.add('p1');
+      else if (positionRank === 2) this.posNumEl.classList.add('p2');
+      else if (positionRank === 3) this.posNumEl.classList.add('p3');
+      this.posTotalEl.textContent = `/ ${totalCars}`;
       this.totalLapsEl.textContent = `/${totalLaps}`;
     } else {
       this.totalLapsEl.textContent = '';

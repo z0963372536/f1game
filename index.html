@@ -166,7 +166,6 @@
         <div class="hud-panel timing-panel">
           <div class="timing-header">
             <span class="lap-badge">LAP <strong id="hud-lap">1</strong><span id="hud-total-laps"></span></span>
-            <span id="hud-pos-badge" class="pos-badge hidden">POS 1/6</span>
             <span id="hud-sector" class="sector-badge">S1</span>
           </div>
           <div class="lap-time-row">
@@ -190,6 +189,12 @@
             <div class="sec-box"><span>S2</span><b id="hud-s2">--.--</b></div>
             <div class="sec-box"><span>S3</span><b id="hud-s3">--.--</b></div>
           </div>
+        </div>
+
+        <!-- Floating Large Race Position outside the timing box -->
+        <div id="hud-pos-badge" class="race-pos-floating hidden">
+          <span id="hud-pos-num" class="race-pos-num">P1</span>
+          <span id="hud-pos-total" class="race-pos-total">/6</span>
         </div>
 
         <!-- Top Center: Quick Actions & Notifications -->

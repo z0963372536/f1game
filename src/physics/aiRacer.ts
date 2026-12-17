@@ -5,8 +5,10 @@ import type { AiDifficulty, TeamPreset } from '../types';
 export interface AiRacerConfig {
   team: TeamPreset;
   difficulty: AiDifficulty;
-  paceOffset: number; // e.g., -0.05 .. +0.05
-  baseLaneOffset: number; // natural preferred lateral offset so AIs don't form a single-file train
+  paceOffset: number; // e.g., -0.04 .. +0.04
+  baseLaneOffset: number; // natural preferred lateral offset
+  brakingLookAhead: number; // 20..34 samples (late braker vs smooth)
+  apexStyle: number; // -1 (inside apex hugger) .. +1 (wide sweeping line)
   gridSlot: number;
   totalLaps: number;
   isWet: boolean;
@@ -52,6 +54,8 @@ export class AiRacer {
   private difficulty: AiDifficulty;
   private paceOffset: number;
   private baseLaneOffset: number;
+  private brakingLookAhead: number;
+  private apexStyle: number;
   private totalLaps: number;
   private isWet: boolean;
   private currentLapMs = 0;
@@ -65,6 +69,8 @@ export class AiRacer {
     this.difficulty = config.difficulty;
     this.paceOffset = config.paceOffset;
     this.baseLaneOffset = config.baseLaneOffset;
+    this.brakingLookAhead = config.brakingLookAhead;
+    this.apexStyle = config.apexStyle;
     this.totalLaps = config.totalLaps;
     this.isWet = config.isWet;
     this.placeOnGrid(config.gridSlot);
@@ -124,28 +130,32 @@ export class AiRacer {
       return;
     }
 
-    // Look ahead for upcoming corners to compute safe target speed
+    // Look ahead for upcoming corners using this driver's individual braking style
     let maxCurv = 0;
-    for (let look = 2; look <= 36; look++) {
+    for (let look = 2; look <= this.brakingLookAhead; look++) {
       const s = samples[(closest.index + look) % count];
-      const weight = 1 - (look - 2) / 40;
+      const weight = 1 - (look - 2) / (this.brakingLookAhead + 4);
       maxCurv = Math.max(maxCurv, s.curvature * (0.55 + 0.45 * weight));
     }
 
     const diffFactor =
-      (this.difficulty === 'easy' ? 0.79 : this.difficulty === 'medium' ? 0.91 : 1.0) +
+      (this.difficulty === 'easy' ? 0.87 : this.difficulty === 'medium' ? 0.96 : 1.03) +
       this.paceOffset;
-    const wetFactor = this.isWet ? 0.86 : 1.0;
+    const wetFactor = this.isWet ? 0.89 : 1.0;
     const inDrs = (this.track.drsZoneMask[closest.index] ?? false) && !this.finished;
-    const straightTop = (inDrs ? 350 : 328) / 3.6;
+    const straightTop = (inDrs ? 355 : 334) / 3.6;
 
-    // Map curvature -> cornering target speed
-    const cornerNorm = THREE.MathUtils.clamp((maxCurv - 0.008) / 0.048, 0, 1);
-    const baseTargetSpeed = THREE.MathUtils.lerp(straightTop, 88 / 3.6, Math.pow(cornerNorm, 0.72));
+    // Fast F1 pace: keep corners in 5th-7th gear (~215-305 km/h) and tight hairpins ~180 km/h
+    const cornerNorm = THREE.MathUtils.clamp((maxCurv - 0.014) / 0.052, 0, 1);
+    const baseTargetSpeed = THREE.MathUtils.lerp(straightTop, 185 / 3.6, Math.pow(cornerNorm, 1.15));
     let targetSpeed = baseTargetSpeed * diffFactor * wetFactor * (this.finished ? 0.55 : 1.0);
 
-    // Overtake & traffic spacing: fan out into open lanes & avoid tailgating/clumping
-    let desiredLat = this.baseLaneOffset * (1 - cornerNorm * 0.55);
+    // Individualized cornering & overtaking lines (apex huggers vs wide sweepers + dynamic weave)
+    const timeSway = Math.sin(this.raceElapsedMs * 0.0008 + this.baseLaneOffset) * 1.1;
+    let desiredLat =
+      this.baseLaneOffset * (1 - cornerNorm * 0.35) +
+      this.apexStyle * cornerNorm * 2.2 +
+      timeSway * (1 - cornerNorm);
     for (const other of otherCars) {
       if (other.id === this.id) continue;
       const distDiff = other.totalDistance - this.totalDistance;
@@ -155,10 +165,9 @@ export class AiRacer {
         const otherLat = dx * closest.sample.right.x + dz * closest.sample.right.z;
         const latGap = otherLat - this.lateralOffset;
         if (Math.abs(latGap) < 3.0) {
-          desiredLat = otherLat >= 0 ? -3.8 : 3.8;
-          // If still very close behind in the same lane, ease off slightly so cars don't pile up
-          if (distDiff < 11.5 && Math.abs(latGap) < 2.2) {
-            targetSpeed = Math.min(targetSpeed, Math.max(12, other.speedMs * 0.92));
+          desiredLat = otherLat >= 0 ? -4.0 : 4.0;
+          if (distDiff < 10.5 && Math.abs(latGap) < 2.1) {
+            targetSpeed = Math.min(targetSpeed, Math.max(20, other.speedMs * 0.94));
           }
           break;
         }
@@ -168,10 +177,10 @@ export class AiRacer {
     // Accelerate or brake smoothly toward targetSpeed
     if (this.speedMs < targetSpeed) {
       const speedRatio = Math.max(0, this.speedMs / Math.max(10, straightTop));
-      const accel = 29.5 * diffFactor * Math.pow(1 - Math.min(0.95, speedRatio * 0.9), 0.72);
+      const accel = 31.5 * diffFactor * Math.pow(1 - Math.min(0.95, speedRatio * 0.9), 0.72);
       this.speedMs = Math.min(targetSpeed, this.speedMs + accel * clampedDt);
     } else {
-      const decel = (this.isWet ? 26 : 34) * diffFactor;
+      const decel = (this.isWet ? 28 : 36) * diffFactor;
       this.speedMs = Math.max(targetSpeed, this.speedMs - decel * clampedDt);
     }
 

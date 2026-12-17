@@ -548,19 +548,28 @@ const showRaceResults = () => {
   const standings = getSortedStandings();
   const playerRank = standings.findIndex((s) => s.isPlayer) + 1;
   const medal = playerRank === 1 ? '🏆 ' : playerRank === 2 ? '🥈 ' : playerRank === 3 ? '🥉 ' : '🏁 ';
-  resultsHeadline.textContent = `${medal}P${playerRank} 完賽！`;
+  const ord =
+    playerRank === 1 ? '1st' : playerRank === 2 ? '2nd' : playerRank === 3 ? '3rd' : `${playerRank}th`;
+  resultsHeadline.textContent = `${medal}${ord} Place 完賽！`;
+  const leaderDist = standings[0]?.totalDistance ?? 0;
   resultsList.innerHTML = standings
-    .map(
-      (s, idx) => `
+    .map((s, idx) => {
+      let timeText = formatRaceTime(s.finishTimeMs);
+      if (s.finishTimeMs === null) {
+        const gapDist = Math.max(0, leaderDist - s.totalDistance);
+        const estGapSec = gapDist / Math.max(58, s.speedMs);
+        timeText = `+${estGapSec.toFixed(3)}s`;
+      }
+      return `
       <div class="result-row ${s.isPlayer ? 'player' : ''}">
         <div class="result-left">
           <span>P${idx + 1}</span>
           <span class="result-dot" style="background:${s.cssColor}"></span>
           <span>${s.name}</span>
         </div>
-        <span>${formatRaceTime(s.finishTimeMs)}</span>
-      </div>`
-    )
+        <span>${timeText}</span>
+      </div>`;
+    })
     .join('');
   raceResultsOverlay.classList.remove('hidden');
 };
@@ -593,15 +602,19 @@ const startCountdown = async () => {
     const remainingTeams = TEAM_PRESETS.filter((t) => t.id !== selectedTeamId);
     const remainingSlots = [0, 1, 2, 3, 4, 5].filter((s) => s !== playerSlot);
 
-    const lanePresets = [-2.6, 2.5, -1.2, 1.3, 0.2];
+    const lanePresets = [-2.8, 2.7, -1.3, 1.5, 0.1];
+    const lookAheadPresets = [20, 26, 22, 32, 24];
+    const apexStylePresets = [-1.0, 0.9, -0.4, 1.1, 0.2];
     remainingTeams.forEach((team, idx) => {
       const slot = remainingSlots[idx];
-      const paceOffset = (idx - 2) * 0.022;
+      const paceOffset = (idx - 2) * 0.018;
       const racer = new AiRacer(track, {
         team,
         difficulty: selectedDifficulty,
         paceOffset,
         baseLaneOffset: lanePresets[idx % lanePresets.length],
+        brakingLookAhead: lookAheadPresets[idx % lookAheadPresets.length],
+        apexStyle: apexStylePresets[idx % apexStylePresets.length],
         gridSlot: slot,
         totalLaps: selectedLaps,
         isWet: selectedWeather === 'wet'
