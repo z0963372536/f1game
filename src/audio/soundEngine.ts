@@ -145,6 +145,29 @@ export class SoundEngine {
     osc.stop(now + (isGo ? 0.45 : 0.2));
   }
 
+  public playMedalFanfare(tier: 'gold' | 'silver' | 'bronze') {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes =
+      tier === 'gold'
+        ? [523.25, 659.25, 783.99, 1046.5]
+        : tier === 'silver'
+          ? [493.88, 622.25, 739.99]
+          : [440, 554.37, 659.25];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.085;
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.2, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+      osc.connect(gain).connect(this.masterGain!);
+      osc.start(start);
+      osc.stop(start + 0.36);
+    });
+  }
+
   public playCollision(intensity: number) {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;

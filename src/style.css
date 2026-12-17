@@ -566,6 +566,76 @@ button {
   color: #94a3b8;
 }
 
+.medal-celebration {
+  position: fixed;
+  top: max(68px, calc(env(safe-area-inset-top) + 56px));
+  left: 50%;
+  transform: translateX(-50%) scale(1);
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-radius: 14px;
+  background: rgba(12, 16, 24, 0.9);
+  border: 2px solid #eab308;
+  box-shadow: 0 10px 32px rgba(234, 179, 8, 0.38);
+  pointer-events: none;
+  animation: medalPop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+.medal-celebration.hidden {
+  display: none;
+}
+
+.medal-celebration.silver {
+  border-color: #cbd5e1;
+  box-shadow: 0 10px 32px rgba(203, 213, 225, 0.32);
+}
+
+.medal-celebration.bronze {
+  border-color: #d97706;
+  box-shadow: 0 10px 32px rgba(217, 119, 6, 0.32);
+}
+
+.medal-cel-icon {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.medal-cel-title {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #fde047;
+}
+
+.medal-celebration.silver .medal-cel-title {
+  color: #f1f5f9;
+}
+
+.medal-celebration.bronze .medal-cel-title {
+  color: #fdba74;
+}
+
+.medal-cel-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+  margin-top: 2px;
+}
+
+@keyframes medalPop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
 .launch-rpm-wrap {
   margin-top: 10px;
   width: 240px;

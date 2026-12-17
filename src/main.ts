@@ -197,7 +197,6 @@ const createPhysicsForTrack = (targetTrack: typeof track, trackId: TrackId) =>
     (lapMs, isBest, bestProfile, bestGhostFrames) => {
       const secs = (lapMs / 1000).toFixed(3);
       const medal = getMedalForTime(trackId, lapMs, selectedWeather);
-      const medalTag = medal ? ` · ${formatMedalBadge(medal)}` : '';
       if (isBest && selectedMode === 'timetrial') {
         saveTimeTrialRecord(trackId, selectedWeather, lapMs, bestProfile, bestGhostFrames);
         hud.refreshMenuTrackRecords();
@@ -215,10 +214,15 @@ const createPhysicsForTrack = (targetTrack: typeof track, trackId: TrackId) =>
           );
         }
       } else {
-        hud.showToast(
-          isBest ? `NEW BEST LAP! ${secs}s${medalTag}` : `LAP COMPLETED: ${secs}s${medalTag}`,
-          3000
-        );
+        if (medal && isBest) {
+          hud.showMedalCelebration(medal, lapMs, selectedWeather, true);
+          sound.playMedalFanfare(medal);
+        } else {
+          hud.showToast(
+            isBest ? `NEW BEST LAP! ${secs}s` : `LAP COMPLETED: ${secs}s`,
+            2600
+          );
+        }
       }
     },
     (intensity, wallSide) => {

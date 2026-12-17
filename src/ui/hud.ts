@@ -52,6 +52,11 @@ export class HudManager {
   private camLabelEl = document.getElementById('hud-cam-label')!;
   private audioLabelEl = document.getElementById('hud-audio-label')!;
   private toastEl = document.getElementById('hud-toast')!;
+  private medalCelEl = document.getElementById('medal-celebration')!;
+  private medalCelIconEl = document.getElementById('medal-cel-icon')!;
+  private medalCelTitleEl = document.getElementById('medal-cel-title')!;
+  private medalCelSubEl = document.getElementById('medal-cel-sub')!;
+  private medalCelTimer: number | null = null;
   private vignetteEl = document.getElementById('speed-vignette')!;
 
   private tireFills = [
@@ -196,6 +201,32 @@ export class HudManager {
     this.toastTimer = window.setTimeout(() => {
       this.toastEl.classList.add('hidden');
     }, durationMs);
+  }
+
+  public showMedalCelebration(
+    tier: 'gold' | 'silver' | 'bronze',
+    lapMs: number,
+    weather: WeatherMode,
+    isBest: boolean
+  ) {
+    this.medalCelIconEl.textContent = tier === 'gold' ? '🥇' : tier === 'silver' ? '🥈' : '🥉';
+    this.medalCelTitleEl.textContent =
+      tier === 'gold'
+        ? 'GOLD MEDAL! 金牌達成！'
+        : tier === 'silver'
+          ? 'SILVER MEDAL! 銀牌達成！'
+          : 'BRONZE MEDAL! 銅牌達成！';
+    const wTag = weather === 'wet' ? '🌧 WET' : '☀ DRY';
+    const bestTag = isBest ? ' · NEW BEST!' : '';
+    this.medalCelSubEl.textContent = `${formatLapTime(lapMs)} · ${wTag}${bestTag}`;
+    this.medalCelEl.classList.remove('hidden', 'gold', 'silver', 'bronze');
+    this.medalCelEl.classList.add(tier);
+    if (this.medalCelTimer !== null) {
+      window.clearTimeout(this.medalCelTimer);
+    }
+    this.medalCelTimer = window.setTimeout(() => {
+      this.medalCelEl.classList.add('hidden');
+    }, 3400);
   }
 
   public updateLights(lightsCount: number, rpm = 0) {
