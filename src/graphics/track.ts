@@ -320,6 +320,26 @@ function getTrackControlPoints(trackId: TrackId): THREE.Vector3[] {
   ];
 }
 
+export function getTrackOutlinePoints(trackId: TrackId): THREE.Vector2[] {
+  const controlPoints = getTrackControlPoints(trackId);
+  const curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.45);
+  const pts = curve.getSpacedPoints(180);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
+  const cx = (minX + maxX) * 0.5;
+  const cz = (minZ + maxZ) * 0.5;
+  const span = Math.max(1, maxX - minX, maxZ - minZ);
+  return pts.map((p) => new THREE.Vector2((p.x - cx) / span, (p.z - cz) / span));
+}
+
 export function createF1Track(
   textures: GameTextures,
   trackId: TrackId = 'classic',

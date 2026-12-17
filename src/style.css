@@ -438,6 +438,126 @@ button {
   font-size: 14px;
 }
 
+.menu-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.menu-actions .btn-primary {
+  flex: 1;
+}
+
+.menu-trophy-btn {
+  padding: 0 18px;
+  font-size: 14px;
+  font-weight: 800;
+  border-color: rgba(250, 204, 21, 0.45);
+  color: #fde047;
+}
+
+.trophy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+.trophy-overlay.hidden {
+  display: none;
+}
+
+.trophy-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.trophy-top-bar button,
+.trophy-bottom-bar button,
+.trophy-info-card {
+  pointer-events: auto;
+}
+
+.trophy-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.trophy-nav-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 16, 24, 0.82);
+  color: #f8fafc;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.trophy-info-card {
+  min-width: min(360px, 70vw);
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(12, 16, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  text-align: center;
+}
+
+.trophy-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.trophy-title-row strong {
+  font-size: 16px;
+  color: #f8fafc;
+}
+
+.trophy-tier-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+}
+
+.trophy-tier-pill.gold {
+  background: rgba(234, 179, 8, 0.22);
+  color: #fde047;
+}
+
+.trophy-tier-pill.silver {
+  background: rgba(226, 232, 240, 0.2);
+  color: #f1f5f9;
+}
+
+.trophy-tier-pill.bronze {
+  background: rgba(217, 119, 6, 0.22);
+  color: #fdba74;
+}
+
+.trophy-stats-line {
+  font-size: 12px;
+  color: #cbd5e1;
+  margin-bottom: 3px;
+}
+
+.trophy-hint {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
 .launch-rpm-wrap {
   margin-top: 10px;
   width: 240px;

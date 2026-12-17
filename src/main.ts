@@ -9,12 +9,7 @@ import { createF1Car } from './graphics/f1Car';
 import { createAiCarVisual, type AiCarVisual } from './graphics/aiCar';
 import { createGhostCar } from './graphics/ghostCar';
 import { createF1Track } from './graphics/track';
-import {
-  formatMedalBadge,
-  getMedalForTime,
-  loadTrackRecord,
-  saveTrackRecord
-} from './records/trackRecords';
+import { createTrophyRoom, TROPHY_TRACKS } from './graphics/trophyRoom';
 import { ParticleSystem } from './graphics/particles';
 import { CarPhysics } from './physics/carPhysics';
 import {
@@ -26,6 +21,14 @@ import {
 import { InputManager } from './input/inputManager';
 import { SoundEngine } from './audio/soundEngine';
 import { HudManager } from './ui/hud';
+import {
+  formatMedalBadge,
+  getMedalForTime,
+  getTrophyTierForTrack,
+  loadTrackRecord,
+  saveRaceResultRecord,
+  saveTrackRecord
+} from './records/trackRecords';
 import {
   TEAM_PRESETS,
   type AiDifficulty,
@@ -68,6 +71,14 @@ const resultsList = document.getElementById('results-list')!;
 const btnRaceAgain = document.getElementById('btn-race-again')!;
 const btnResultsMenu = document.getElementById('btn-results-menu')!;
 const raceOptionsPanel = document.getElementById('race-options-panel')!;
+const btnTrophyRoom = document.getElementById('btn-trophy-room')!;
+const trophyOverlay = document.getElementById('trophy-room-overlay')!;
+const btnTrophyBack = document.getElementById('btn-trophy-back')!;
+const btnTrophyPrev = document.getElementById('btn-trophy-prev')!;
+const btnTrophyNext = document.getElementById('btn-trophy-next')!;
+const trophyTrackNameEl = document.getElementById('trophy-track-name')!;
+const trophyTierBadgeEl = document.getElementById('trophy-tier-badge')!;
+const trophyStatsLineEl = document.getElementById('trophy-stats-line')!;
 
 // 1. Renderer
 const renderer = new THREE.WebGLRenderer({
@@ -145,6 +156,8 @@ scene.add(car.root);
 
 const ghostCar = createGhostCar();
 scene.add(ghostCar.root);
+
+const trophyRoom = createTrophyRoom(renderer);
 
 interface AiEntry {
   racer: AiRacer;
@@ -576,6 +589,9 @@ const getSortedStandings = (): RaceParticipantState[] => {
 const showRaceResults = () => {
   const standings = getSortedStandings();
   const playerRank = standings.findIndex((s) => s.isPlayer) + 1;
+  if (playerFinishTimeMs !== null) {
+    saveRaceResultRecord(selectedTrackId, playerRank, playerFinishTimeMs);
+  }
   const medal = playerRank === 1 ? '🏆 ' : playerRank === 2 ? '🥈 ' : playerRank === 3 ? '🥉 ' : '🏁 ';
   const ord =
     playerRank === 1 ? '1st' : playerRank === 2 ? '2nd' : playerRank === 3 ? '3rd' : `${playerRank}th`;
@@ -692,12 +708,76 @@ btnMenu.addEventListener('click', returnToMenu);
 btnRaceAgain.addEventListener('click', startCountdown);
 btnResultsMenu.addEventListener('click', returnToMenu);
 
+const updateTrophyCardInfo = () => {
+  const idx = trophyRoom.getFocusIndex();
+  const meta = TROPHY_TRACKS[idx];
+  const rec = loadTrackRecord(meta.id);
+  const tier = getTrophyTierForTrack(meta.id);
+  trophyTrackNameEl.textContent = meta.name;
+  trophyTierBadgeEl.className = `trophy-tier-pill ${tier ?? ''}`;
+  trophyTierBadgeEl.textContent = tier ? formatMedalBadge(tier) : '🔒 未解鎖';
+  const bestLapStr = rec.bestLapMs !== null ? formatRaceTime(rec.bestLapMs) : '--:--.---';
+  const bestRankStr = rec.bestRaceRank ? `P${rec.bestRaceRank}` : '--';
+  const winsStr = rec.raceWins ? ` · 冠軍 ×${rec.raceWins}` : '';
+  trophyStatsLineEl.textContent = `最佳單圈 ${bestLapStr} · 大獎賽最佳 ${bestRankStr}${winsStr}`;
+};
+
+btnTrophyRoom.addEventListener('click', () => {
+  phase = 'trophy';
+  trophyRoom.scene.environment = scene.environment;
+  trophyRoom.refreshTrophies();
+  const currentIdx = Math.max(
+    0,
+    TROPHY_TRACKS.findIndex((t) => t.id === selectedTrackId)
+  );
+  trophyRoom.setFocusIndex(currentIdx);
+  updateTrophyCardInfo();
+  menuOverlay.classList.add('hidden');
+  trophyOverlay.classList.remove('hidden');
+});
+
+btnTrophyBack.addEventListener('click', () => {
+  phase = 'menu';
+  trophyOverlay.classList.add('hidden');
+  menuOverlay.classList.remove('hidden');
+});
+
+btnTrophyPrev.addEventListener('click', () => {
+  trophyRoom.setFocusIndex(trophyRoom.getFocusIndex() - 1);
+  updateTrophyCardInfo();
+});
+
+btnTrophyNext.addEventListener('click', () => {
+  trophyRoom.setFocusIndex(trophyRoom.getFocusIndex() + 1);
+  updateTrophyCardInfo();
+});
+
+let trophyDragging = false;
+let trophyLastX = 0;
+let trophyLastY = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  if (phase !== 'trophy') return;
+  trophyDragging = true;
+  trophyLastX = e.clientX;
+  trophyLastY = e.clientY;
+});
+window.addEventListener('pointermove', (e) => {
+  if (!trophyDragging || phase !== 'trophy') return;
+  trophyRoom.addOrbitDelta(e.clientX - trophyLastX, e.clientY - trophyLastY);
+  trophyLastX = e.clientX;
+  trophyLastY = e.clientY;
+});
+window.addEventListener('pointerup', () => {
+  trophyDragging = false;
+});
+
 const handleResize = () => {
   window.scrollTo(0, 0);
   const w = Math.max(1, Math.round(window.visualViewport?.width ?? window.innerWidth));
   const h = Math.max(1, Math.round(window.visualViewport?.height ?? window.innerHeight));
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  trophyRoom.resize(w, h);
   renderer.setSize(w, h);
   composer.setSize(w, h);
 };
@@ -724,6 +804,12 @@ function animate(now: number) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
   const elapsed = now / 1000;
+
+  if (phase === 'trophy') {
+    trophyRoom.update(dt, elapsed);
+    renderer.render(trophyRoom.scene, trophyRoom.camera);
+    return;
+  }
 
   const inputState = input.getInput(dt);
   let lightsCount = -1;

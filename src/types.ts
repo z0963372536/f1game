@@ -28,7 +28,7 @@ export const TEAM_PRESETS: TeamPreset[] = [
 
 export type CameraMode = 'tcam' | 'cockpit' | 'chase';
 
-export type GamePhase = 'menu' | 'countdown' | 'racing';
+export type GamePhase = 'menu' | 'countdown' | 'racing' | 'trophy';
 
 export interface InputState {
   throttle: number; // 0..1

@@ -131,6 +131,7 @@
 
           <div class="menu-actions">
             <button id="btn-start" class="btn-primary">開始計時賽</button>
+            <button id="btn-trophy-room" class="hud-btn menu-trophy-btn" type="button">🏆 獎盃室</button>
           </div>
           <p class="menu-credits">
             3D Models:
@@ -367,6 +368,26 @@
             <button id="btn-race-again" class="btn-primary" type="button">再比一場</button>
             <button id="btn-results-menu" class="hud-btn results-menu-btn" type="button">返回選單</button>
           </div>
+        </div>
+      </div>
+
+      <!-- 3D Trophy Room Overlay -->
+      <div id="trophy-room-overlay" class="trophy-overlay hidden">
+        <div class="trophy-top-bar">
+          <div class="badge">F1 TROPHY GALLERY</div>
+          <button id="btn-trophy-back" class="hud-btn" type="button">返回選單</button>
+        </div>
+        <div class="trophy-bottom-bar">
+          <button id="btn-trophy-prev" class="trophy-nav-btn" type="button">◀</button>
+          <div class="trophy-info-card">
+            <div class="trophy-title-row">
+              <strong id="trophy-track-name">Autodromo Corsa</strong>
+              <span id="trophy-tier-badge" class="trophy-tier-pill">LOCKED</span>
+            </div>
+            <div id="trophy-stats-line" class="trophy-stats-line">最佳單圈 --:--.--- · 大獎賽最佳 --</div>
+            <div class="trophy-hint">左右拖曳可旋轉角度欣賞 3D 賽道獎盃</div>
+          </div>
+          <button id="btn-trophy-next" class="trophy-nav-btn" type="button">▶</button>
         </div>
       </div>
     </div>

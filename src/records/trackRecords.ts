@@ -20,6 +20,9 @@ export interface SavedTrackRecord {
   bestLapMs: number | null;
   bestProfile: (number | null)[] | null;
   ghostFrames: GhostFrame[] | null;
+  bestRaceRank?: number | null;
+  raceWins?: number;
+  bestRaceTimeMs?: number | null;
 }
 
 export const TRACK_MEDAL_TARGETS: Record<TrackId, TrackMedalTargets> = {
@@ -73,19 +76,67 @@ export function loadTrackRecord(trackId: TrackId): SavedTrackRecord {
     return {
       bestLapMs: typeof parsed.bestLapMs === 'number' ? parsed.bestLapMs : null,
       bestProfile: Array.isArray(parsed.bestProfile) ? parsed.bestProfile : null,
-      ghostFrames: Array.isArray(parsed.ghostFrames) ? parsed.ghostFrames : null
+      ghostFrames: Array.isArray(parsed.ghostFrames) ? parsed.ghostFrames : null,
+      bestRaceRank: typeof parsed.bestRaceRank === 'number' ? parsed.bestRaceRank : null,
+      raceWins: typeof parsed.raceWins === 'number' ? parsed.raceWins : 0,
+      bestRaceTimeMs: typeof parsed.bestRaceTimeMs === 'number' ? parsed.bestRaceTimeMs : null
     };
   } catch {
-    return { bestLapMs: null, bestProfile: null, ghostFrames: null };
+    return {
+      bestLapMs: null,
+      bestProfile: null,
+      ghostFrames: null,
+      bestRaceRank: null,
+      raceWins: 0,
+      bestRaceTimeMs: null
+    };
   }
 }
 
 export function saveTrackRecord(trackId: TrackId, record: SavedTrackRecord): void {
   try {
-    localStorage.setItem(STORAGE_PREFIX + trackId, JSON.stringify(record));
+    const existing = loadTrackRecord(trackId);
+    localStorage.setItem(STORAGE_PREFIX + trackId, JSON.stringify({ ...existing, ...record }));
   } catch {
     // Ignore storage quota errors cleanly
   }
+}
+
+export function saveRaceResultRecord(
+  trackId: TrackId,
+  rank: number,
+  finishTimeMs: number
+): void {
+  const existing = loadTrackRecord(trackId);
+  const prevRank = existing.bestRaceRank ?? null;
+  const bestRaceRank = prevRank === null ? rank : Math.min(prevRank, rank);
+  const raceWins = (existing.raceWins ?? 0) + (rank === 1 ? 1 : 0);
+  const prevTime = existing.bestRaceTimeMs ?? null;
+  const bestRaceTimeMs =
+    prevTime === null ? finishTimeMs : Math.min(prevTime, finishTimeMs);
+  saveTrackRecord(trackId, {
+    ...existing,
+    bestRaceRank,
+    raceWins,
+    bestRaceTimeMs
+  });
+}
+
+export function getTrophyTierForTrack(trackId: TrackId): MedalTier | null {
+  const rec = loadTrackRecord(trackId);
+  const ttMedal = getMedalForTime(trackId, rec.bestLapMs);
+  const gpMedal: MedalTier | null =
+    rec.bestRaceRank === 1
+      ? 'gold'
+      : rec.bestRaceRank === 2
+        ? 'silver'
+        : rec.bestRaceRank === 3
+          ? 'bronze'
+          : null;
+  const order: Record<MedalTier, number> = { gold: 3, silver: 2, bronze: 1 };
+  if (!ttMedal) return gpMedal;
+  if (!gpMedal) return ttMedal;
+  return order[ttMedal] >= order[gpMedal] ? ttMedal : gpMedal;
 }
 
 export function sampleGhostFrame(
