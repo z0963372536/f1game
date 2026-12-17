@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import type { TrackData } from '../graphics/track';
 import type { InputState, TelemetryState } from '../types';
+import {
+  sampleGhostFrame,
+  type GhostFrame,
+  type SavedTrackRecord
+} from '../records/trackRecords';
 
 const GEAR_MAX_SPEEDS_KMH = [0, 92, 138, 182, 224, 262, 294, 318, 336];
 const MAX_RPM = 13200;
@@ -34,7 +39,15 @@ export class CarPhysics {
   private readonly deltaBuckets = 120;
   private currentLapProfile: (number | null)[] = [];
   private bestLapProfile: (number | null)[] | null = null;
-  private onLapComplete?: (lapMs: number, isBest: boolean) => void;
+  private currentGhostFrames: GhostFrame[] = [];
+  private bestGhostFrames: GhostFrame[] | null = null;
+  private lastGhostRecordMs = -100;
+  private onLapComplete?: (
+    lapMs: number,
+    isBest: boolean,
+    bestProfile: (number | null)[] | null,
+    bestGhostFrames: GhostFrame[] | null
+  ) => void;
   private onCollision?: (intensity: number, side: number) => void;
   private lastCollisionTime = 0;
   private impactRoll = 0;
@@ -42,12 +55,23 @@ export class CarPhysics {
 
   constructor(
     track: TrackData,
-    onLapComplete?: (lapMs: number, isBest: boolean) => void,
-    onCollision?: (intensity: number, side: number) => void
+    onLapComplete?: (
+      lapMs: number,
+      isBest: boolean,
+      bestProfile: (number | null)[] | null,
+      bestGhostFrames: GhostFrame[] | null
+    ) => void,
+    onCollision?: (intensity: number, side: number) => void,
+    savedRecord?: SavedTrackRecord
   ) {
     this.track = track;
     this.onLapComplete = onLapComplete;
     this.onCollision = onCollision;
+    if (savedRecord) {
+      this.bestLapTimeMs = savedRecord.bestLapMs;
+      this.bestLapProfile = savedRecord.bestProfile ? [...savedRecord.bestProfile] : null;
+      this.bestGhostFrames = savedRecord.ghostFrames ? [...savedRecord.ghostFrames] : null;
+    }
     this.resetToStart();
   }
 
@@ -73,6 +97,13 @@ export class CarPhysics {
     this.tireWear = [100, 100, 100, 100];
     this.fuelPercent = 100;
     this.currentLapProfile = new Array(this.deltaBuckets).fill(null);
+    this.currentGhostFrames = [];
+    this.lastGhostRecordMs = -100;
+  }
+
+  public getGhostPose(): { x: number; y: number; z: number; heading: number } | null {
+    if (!this.bestGhostFrames || this.bestGhostFrames.length < 2) return null;
+    return sampleGhostFrame(this.bestGhostFrames, this.currentLapTimeMs);
   }
 
   public resetToNearestTrackPoint() {
@@ -279,6 +310,18 @@ export class CarPhysics {
     if (canDrive) {
       this.currentLapTimeMs += clampedDt * 1000;
 
+      // Record Ghost Car frame every 100ms (compact & smooth)
+      if (this.currentLapTimeMs - this.lastGhostRecordMs >= 100) {
+        this.lastGhostRecordMs = this.currentLapTimeMs;
+        this.currentGhostFrames.push({
+          t: Math.round(this.currentLapTimeMs),
+          x: Math.round(this.position.x * 100) / 100,
+          y: Math.round(this.position.y * 100) / 100,
+          z: Math.round(this.position.z * 100) / 100,
+          h: Math.round(this.heading * 1000) / 1000
+        });
+      }
+
       // Record progress bucket & compute live delta vs best lap
       const bucket = Math.min(this.deltaBuckets - 1, Math.floor(progress * this.deltaBuckets));
       if (this.currentLapProfile[bucket] === null) {
@@ -344,14 +387,17 @@ export class CarPhysics {
           if (isBest) {
             this.bestLapTimeMs = completed;
             this.bestLapProfile = [...this.currentLapProfile];
+            this.bestGhostFrames = [...this.currentGhostFrames];
           }
-          this.onLapComplete?.(completed, isBest);
+          this.onLapComplete?.(completed, isBest, this.bestLapProfile, this.bestGhostFrames);
           this.lapNumber++;
         }
         this.currentLapTimeMs = 0;
         this.sectorStartMs = 0;
         this.sectorIndex = 0;
         this.currentLapProfile = new Array(this.deltaBuckets).fill(null);
+        this.currentGhostFrames = [];
+        this.lastGhostRecordMs = -100;
       }
     }
     this.prevProgress = progress;

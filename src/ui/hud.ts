@@ -1,5 +1,12 @@
 import type { TrackData } from '../graphics/track';
-import type { CameraMode, TelemetryState } from '../types';
+import {
+  formatMedalBadge,
+  getMedalForTime,
+  getNextTargetForTime,
+  loadTrackRecord,
+  TRACK_MEDAL_TARGETS
+} from '../records/trackRecords';
+import type { CameraMode, TelemetryState, TrackId } from '../types';
 
 function formatLapTime(ms: number | null): string {
   if (ms === null || !Number.isFinite(ms)) return '--:--.---';
@@ -22,6 +29,8 @@ export class HudManager {
   private deltaEl = document.getElementById('hud-delta')!;
   private bestLapEl = document.getElementById('hud-best-lap')!;
   private lastLapEl = document.getElementById('hud-last-lap')!;
+  private targetLabelEl = document.getElementById('hud-target-label')!;
+  private medalTargetEl = document.getElementById('hud-medal-target')!;
   private s1El = document.getElementById('hud-s1')!;
   private s2El = document.getElementById('hud-s2')!;
   private s3El = document.getElementById('hud-s3')!;
@@ -70,14 +79,42 @@ export class HudManager {
   private toastTimer: number | null = null;
   private totalDistanceKm = 82808.9;
   private lastTickTime = performance.now();
+  private trackId: TrackId = 'classic';
 
-  constructor(track: TrackData) {
+  constructor(track: TrackData, trackId: TrackId = 'classic') {
+    this.trackId = trackId;
     this.buildRpmStrip();
+    this.initMinimap(track);
+    this.refreshMenuTrackRecords();
+  }
+
+  public setTrack(track: TrackData, trackId?: TrackId) {
+    if (trackId) this.trackId = trackId;
     this.initMinimap(track);
   }
 
-  public setTrack(track: TrackData) {
-    this.initMinimap(track);
+  public refreshMenuTrackRecords() {
+    const cards = document.querySelectorAll<HTMLElement>('.track-card[data-track]');
+    cards.forEach((card) => {
+      const id = card.getAttribute('data-track') as TrackId | null;
+      if (!id) return;
+      let recEl = card.querySelector<HTMLElement>('.track-record');
+      if (!recEl) {
+        recEl = document.createElement('small');
+        recEl.className = 'track-record';
+        card.appendChild(recEl);
+      }
+      const rec = loadTrackRecord(id);
+      const medal = getMedalForTime(id, rec.bestLapMs);
+      recEl.classList.remove('medal-gold', 'medal-silver', 'medal-bronze');
+      if (rec.bestLapMs !== null) {
+        if (medal) recEl.classList.add(`medal-${medal}`);
+        const badge = medal ? `${formatMedalBadge(medal)} · ` : '';
+        recEl.textContent = `${badge}BEST ${formatLapTime(rec.bestLapMs)}`;
+      } else {
+        recEl.textContent = `🥇 GOLD ${formatLapTime(TRACK_MEDAL_TARGETS[id].goldMs)}`;
+      }
+    });
   }
 
   private buildRpmStrip() {
@@ -154,7 +191,7 @@ export class HudManager {
       lightsCount === 0 ? 'LIGHTS OUT & AWAY WE GO!' : 'STAND BY...';
   }
 
-  public update(t: TelemetryState) {
+  public update(t: TelemetryState, ghostPos: { x: number; z: number } | null = null) {
     const now = performance.now();
     const dtHours = Math.min(0.1, (now - this.lastTickTime) / 1000) / 3600;
     this.lastTickTime = now;
@@ -165,6 +202,19 @@ export class HudManager {
     this.currentLapEl.textContent = formatLapTime(t.currentLapTimeMs);
     this.bestLapEl.textContent = formatLapTime(t.bestLapTimeMs);
     this.lastLapEl.textContent = formatLapTime(t.lastLapTimeMs);
+
+    const earnedMedal = getMedalForTime(this.trackId, t.bestLapTimeMs);
+    const nextTarget = getNextTargetForTime(this.trackId, t.bestLapTimeMs);
+    const tierIcon = nextTarget.tier === 'gold' ? '🥇' : nextTarget.tier === 'silver' ? '🥈' : '🥉';
+    if (earnedMedal === 'gold') {
+      this.targetLabelEl.textContent = 'MEDAL';
+      this.medalTargetEl.textContent = '🥇 GOLD';
+      this.medalTargetEl.style.color = '#fde047';
+    } else {
+      this.targetLabelEl.textContent = 'TARGET';
+      this.medalTargetEl.textContent = `${tierIcon} ${formatLapTime(nextTarget.targetMs)}`;
+      this.medalTargetEl.style.color = '#cbd5e1';
+    }
 
     // Live Delta vs Best Lap
     if (t.liveDeltaMs === null) {
@@ -233,7 +283,7 @@ export class HudManager {
     this.drawTachometer(rpmNorm, t.throttle);
     this.drawMFD(totalG, t.throttle);
     this.drawMobileCluster(t, rpmNorm);
-    this.drawMinimap(t);
+    this.drawMinimap(t, ghostPos);
   }
 
   private drawSpeedometer(speedKmh: number, fuelPercent: number, brake: number) {
@@ -635,7 +685,7 @@ export class HudManager {
     ctx.shadowBlur = 0;
   }
 
-  private drawMinimap(t: TelemetryState) {
+  private drawMinimap(t: TelemetryState, ghostPos: { x: number; z: number } | null = null) {
     const ctx = this.minimapCtx;
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
@@ -660,6 +710,21 @@ export class HudManager {
       const s = this.mapPoints[0];
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(s.x - 4, s.y - 2, 8, 4);
+    }
+
+    if (ghostPos) {
+      const gx = ghostPos.x * this.mapBounds.scale + this.mapBounds.offX;
+      const gy = ghostPos.z * this.mapBounds.scale + this.mapBounds.offY;
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
     }
 
     const cx = t.worldX * this.mapBounds.scale + this.mapBounds.offX;

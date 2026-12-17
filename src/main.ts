@@ -6,7 +6,14 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { createGameTextures, createMountainHorizon, createSkyAndEnvironment } from './graphics/textures';
 import { createF1Car } from './graphics/f1Car';
+import { createGhostCar } from './graphics/ghostCar';
 import { createF1Track } from './graphics/track';
+import {
+  formatMedalBadge,
+  getMedalForTime,
+  loadTrackRecord,
+  saveTrackRecord
+} from './records/trackRecords';
 import { ParticleSystem } from './graphics/particles';
 import { CarPhysics } from './physics/carPhysics';
 import { InputManager } from './input/inputManager';
@@ -97,6 +104,9 @@ scene.add(track.group);
 const car = createF1Car(textures);
 scene.add(car.root);
 
+const ghostCar = createGhostCar();
+scene.add(ghostCar.root);
+
 const particles = new ParticleSystem();
 scene.add(particles.group);
 
@@ -105,12 +115,25 @@ const sound = new SoundEngine();
 
 let impactShake = 0;
 
-const createPhysicsForTrack = (targetTrack: typeof track) =>
+const createPhysicsForTrack = (targetTrack: typeof track, trackId: TrackId) =>
   new CarPhysics(
     targetTrack,
-    (lapMs, isBest) => {
+    (lapMs, isBest, bestProfile, bestGhostFrames) => {
       const secs = (lapMs / 1000).toFixed(3);
-      hud.showToast(isBest ? `NEW BEST LAP! ${secs}s` : `LAP COMPLETED: ${secs}s`, 2800);
+      const medal = getMedalForTime(trackId, lapMs);
+      const medalTag = medal ? ` · ${formatMedalBadge(medal)}` : '';
+      if (isBest) {
+        saveTrackRecord(trackId, {
+          bestLapMs: lapMs,
+          bestProfile,
+          ghostFrames: bestGhostFrames
+        });
+        hud.refreshMenuTrackRecords();
+      }
+      hud.showToast(
+        isBest ? `NEW BEST LAP! ${secs}s${medalTag}` : `LAP COMPLETED: ${secs}s${medalTag}`,
+        3000
+      );
     },
     (intensity, wallSide) => {
       impactShake = Math.max(impactShake, intensity * 0.22);
@@ -119,10 +142,11 @@ const createPhysicsForTrack = (targetTrack: typeof track) =>
       if (navigator.vibrate) {
         navigator.vibrate(Math.round(25 + intensity * 45));
       }
-    }
+    },
+    loadTrackRecord(trackId)
   );
 
-let physics = createPhysicsForTrack(track);
+let physics = createPhysicsForTrack(track, selectedTrackId);
 
 const switchTrack = (trackId: TrackId) => {
   selectedTrackId = trackId;
@@ -137,8 +161,9 @@ const switchTrack = (trackId: TrackId) => {
   track = createF1Track(textures, trackId);
   scene.add(track.group);
 
-  physics = createPhysicsForTrack(track);
-  hud.setTrack(track);
+  physics = createPhysicsForTrack(track, trackId);
+  ghostCar.setVisible(false);
+  hud.setTrack(track, trackId);
 
   if (trackId === 'night') {
     scene.fog = new THREE.FogExp2(0x0b1224, 0.00105);
@@ -505,8 +530,17 @@ function animate(now: number) {
   }
 
   if (phase !== 'menu') {
-    hud.update(telemetry);
+    const ghostPose = phase === 'racing' ? physics.getGhostPose() : null;
+    if (ghostPose) {
+      ghostCar.setPose(ghostPose.x, ghostPose.y, ghostPose.z, ghostPose.heading);
+      ghostCar.setVisible(true);
+    } else {
+      ghostCar.setVisible(false);
+    }
+    hud.update(telemetry, ghostPose);
     sound.update(telemetry);
+  } else {
+    ghostCar.setVisible(false);
   }
 
   composer.render();

@@ -145,6 +145,26 @@ button {
   color: var(--text-muted);
 }
 
+.track-record {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #7dd3fc;
+  letter-spacing: 0.02em;
+}
+
+.track-record.medal-gold {
+  color: #fde047;
+}
+
+.track-record.medal-silver {
+  color: #e2e8f0;
+}
+
+.track-record.medal-bronze {
+  color: #fdba74;
+}
+
 .track-card:hover {
   background: rgba(255, 255, 255, 0.09);
 }
