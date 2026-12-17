@@ -39,10 +39,17 @@ import {
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 
-// Prevent mobile double-tap zoom and iOS Safari pinch-zoom gestures
+// Prevent mobile double-tap zoom, long-press magnifying loupe, and iOS Safari pinch-zoom gestures
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('selectstart', (e) => e.preventDefault());
+document.getElementById('touch-controls')?.addEventListener(
+  'touchstart',
+  (e) => e.preventDefault(),
+  { passive: false }
+);
 const menuOverlay = document.getElementById('menu-overlay')!;
 const hudEl = document.getElementById('hud')!;
 const btnStart = document.getElementById('btn-start')!;
