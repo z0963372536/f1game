@@ -19,10 +19,19 @@ export class InputManager {
 
   private onToggleCamera: () => void;
   private onResetCar: () => void;
+  private onToggleDrs?: () => void;
+  private onToggleRacingLine?: () => void;
 
-  constructor(callbacks: { onToggleCamera: () => void; onResetCar: () => void }) {
+  constructor(callbacks: {
+    onToggleCamera: () => void;
+    onResetCar: () => void;
+    onToggleDrs?: () => void;
+    onToggleRacingLine?: () => void;
+  }) {
     this.onToggleCamera = callbacks.onToggleCamera;
     this.onResetCar = callbacks.onResetCar;
+    this.onToggleDrs = callbacks.onToggleDrs;
+    this.onToggleRacingLine = callbacks.onToggleRacingLine;
 
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
@@ -39,6 +48,8 @@ export class InputManager {
     if (!e.repeat) {
       if (code === 'KeyC') this.onToggleCamera();
       if (code === 'KeyR') this.onResetCar();
+      if (code === 'KeyE' || code === 'ShiftLeft' || code === 'ShiftRight') this.onToggleDrs?.();
+      if (code === 'KeyL') this.onToggleRacingLine?.();
     }
     this.keys.add(code);
   };
@@ -171,6 +182,14 @@ export class InputManager {
     this.bindTouchButton(document.getElementById('touch-gyro-brake-btn'), (p) => {
       this.touchGyroBrake = p;
     });
+
+    const drsBtn = document.getElementById('touch-drs-btn');
+    if (drsBtn) {
+      drsBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.onToggleDrs?.();
+      });
+    }
   }
 
   public getInput(dt: number): InputState {

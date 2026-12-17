@@ -32,10 +32,13 @@ const hudEl = document.getElementById('hud')!;
 const btnStart = document.getElementById('btn-start')!;
 const btnCamera = document.getElementById('btn-camera')!;
 const btnAudio = document.getElementById('btn-audio')!;
+const btnRacingLine = document.getElementById('btn-racing-line')!;
+const lineLabel = document.getElementById('hud-line-label')!;
 const btnSteerMode = document.getElementById('btn-steer-mode')!;
 const steerLabel = document.getElementById('hud-steer-label')!;
 const btnFullscreen = document.getElementById('btn-fullscreen')!;
 const btnReset = document.getElementById('btn-reset')!;
+const btnMenu = document.getElementById('btn-menu')!;
 
 // 1. Renderer
 const renderer = new THREE.WebGLRenderer({
@@ -162,6 +165,7 @@ const switchTrack = (trackId: TrackId) => {
   scene.add(track.group);
 
   physics = createPhysicsForTrack(track, trackId);
+  track.setRacingLineVisible(racingLineVisible);
   ghostCar.setVisible(false);
   hud.setTrack(track, trackId);
 
@@ -235,6 +239,7 @@ trackCards.forEach((btn) => {
 
 let phase: GamePhase = 'menu';
 let cameraMode: CameraMode = 'tcam';
+let racingLineVisible = true;
 let countdownTimer = 0;
 let lastLightStage = 0;
 
@@ -262,16 +267,34 @@ const resetCar = () => {
   }
 };
 
+const toggleRacingLine = () => {
+  racingLineVisible = !racingLineVisible;
+  track.setRacingLineVisible(racingLineVisible);
+  lineLabel.textContent = racingLineVisible ? 'ON' : 'OFF';
+  hud.showToast(`動態煞車線：${racingLineVisible ? '開啟' : '關閉'}`, 1400);
+};
+
+const toggleDrs = () => {
+  if (phase === 'racing') {
+    physics.toggleDrs();
+  }
+};
+
 const input = new InputManager({
   onToggleCamera: toggleCamera,
-  onResetCar: resetCar
+  onResetCar: resetCar,
+  onToggleDrs: toggleDrs,
+  onToggleRacingLine: toggleRacingLine
 });
 
 btnCamera.addEventListener('click', toggleCamera);
 btnReset.addEventListener('click', resetCar);
+btnRacingLine.addEventListener('click', toggleRacingLine);
+let userMuted = false;
 btnAudio.addEventListener('click', () => {
   sound.init();
-  sound.setMuted(!sound.isMuted());
+  userMuted = !sound.isMuted();
+  sound.setMuted(userMuted);
   hud.setAudioLabel(sound.isMuted());
 });
 
@@ -335,6 +358,8 @@ btnFullscreen.addEventListener('click', async () => {
 
 const startCountdown = async () => {
   sound.init();
+  sound.setMuted(userMuted);
+  hud.setAudioLabel(sound.isMuted());
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   if (isTouch) {
     void tryEnterFullscreen();
@@ -352,7 +377,19 @@ const startCountdown = async () => {
   hud.updateLights(0);
 };
 
+const returnToMenu = () => {
+  phase = 'menu';
+  physics.resetToStart();
+  ghostCar.setVisible(false);
+  hud.updateLights(-1);
+  hud.refreshMenuTrackRecords();
+  hudEl.classList.add('hidden');
+  menuOverlay.classList.remove('hidden');
+  sound.setMuted(true);
+};
+
 btnStart.addEventListener('click', startCountdown);
+btnMenu.addEventListener('click', returnToMenu);
 
 const handleResize = () => {
   window.scrollTo(0, 0);

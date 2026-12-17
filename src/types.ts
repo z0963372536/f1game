@@ -22,6 +22,7 @@ export interface TelemetryState {
   brake: number;
   steerAngle: number;
   drsActive: boolean;
+  drsAvailable: boolean;
   onCurb: boolean;
   offTrack: boolean;
   lateralG: number;

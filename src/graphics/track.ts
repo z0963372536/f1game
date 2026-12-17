@@ -15,6 +15,8 @@ export interface TrackData {
   totalLength: number;
   trackWidth: number;
   gantryLights: THREE.MeshStandardMaterial[];
+  drsZoneMask: boolean[];
+  setRacingLineVisible: (visible: boolean) => void;
   update?: (dt: number) => void;
   getClosestSample: (x: number, z: number, hintIdx?: number) => {
     index: number;
@@ -428,6 +430,90 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
   const asphalt = new THREE.Mesh(asphaltGeo, asphaltMat);
   asphalt.receiveShadow = true;
   group.add(asphalt);
+
+  // 3b. Dynamic Racing / Braking Line (Green = Flat-out, Yellow = Lift, Red = Heavy Braking)
+  const lineHalfW = 0.44;
+  const linePos: number[] = [];
+  const lineCol: number[] = [];
+  const lineIdx: number[] = [];
+  const cGreen = new THREE.Color(0x22c55e);
+  const cYellow = new THREE.Color(0xfacc15);
+  const cRed = new THREE.Color(0xef4444);
+  const tmpCol = new THREE.Color();
+
+  for (let i = 0; i <= sampleCount; i++) {
+    const s = samples[i % sampleCount];
+    let weightedCurv = 0;
+    for (let look = 1; look <= 28; look++) {
+      const nxt = samples[(i + look) % sampleCount];
+      const weight = 1 - (look - 1) / 28;
+      weightedCurv = Math.max(weightedCurv, nxt.curvature * (0.45 + 0.55 * weight));
+    }
+    const tBrake = THREE.MathUtils.clamp((weightedCurv - 0.011) / 0.028, 0, 1);
+    if (tBrake < 0.45) {
+      tmpCol.lerpColors(cGreen, cYellow, tBrake / 0.45);
+    } else {
+      tmpCol.lerpColors(cYellow, cRed, (tBrake - 0.45) / 0.55);
+    }
+
+    const pL = s.position.clone().addScaledVector(s.right, -lineHalfW);
+    const pR = s.position.clone().addScaledVector(s.right, lineHalfW);
+    linePos.push(pL.x, pL.y + 0.024, pL.z, pR.x, pR.y + 0.024, pR.z);
+    lineCol.push(tmpCol.r, tmpCol.g, tmpCol.b, tmpCol.r, tmpCol.g, tmpCol.b);
+    if (i < sampleCount) {
+      const b = i * 2;
+      lineIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+  }
+  const racingLineGeo = new THREE.BufferGeometry();
+  racingLineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
+  racingLineGeo.setAttribute('color', new THREE.Float32BufferAttribute(lineCol, 3));
+  racingLineGeo.setIndex(lineIdx);
+  const racingLineMat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2
+  });
+  const racingLineMesh = new THREE.Mesh(racingLineGeo, racingLineMat);
+  racingLineMesh.renderOrder = 1;
+  group.add(racingLineMesh);
+
+  // 3c. Auto-Detect Straightaway DRS Zones & Draw Green DRS Activation Lines
+  const drsZoneMask = new Array<boolean>(sampleCount).fill(false);
+  let runStart = -1;
+  const drsLineMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+  const markDrsRun = (startIdx: number, endIdx: number) => {
+    const len = endIdx - startIdx;
+    if (len < 42) return;
+    const activeStart = startIdx + 6;
+    const activeEnd = endIdx - 12;
+    if (activeEnd <= activeStart) return;
+    for (let k = activeStart; k <= activeEnd; k++) {
+      drsZoneMask[k % sampleCount] = true;
+    }
+    for (const markerIdx of [activeStart, activeEnd]) {
+      const ms = samples[markerIdx % sampleCount];
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(trackWidth, 0.02, 0.55), drsLineMat);
+      strip.position.set(ms.position.x, ms.position.y + 0.022, ms.position.z);
+      strip.rotation.y = Math.atan2(ms.tangent.x, ms.tangent.z);
+      group.add(strip);
+    }
+  };
+  for (let i = 0; i < sampleCount; i++) {
+    if (samples[i].curvature < 0.0115) {
+      if (runStart === -1) runStart = i;
+    } else if (runStart !== -1) {
+      markDrsRun(runStart, i - 1);
+      runStart = -1;
+    }
+  }
+  if (runStart !== -1) {
+    markDrsRun(runStart, sampleCount - 1);
+  }
 
   // Crisp White F1 Track Boundary Lines
   const edgeLineMat = new THREE.MeshStandardMaterial({ color: 0xedf2f7, roughness: 0.75 });
@@ -1321,6 +1407,10 @@ export function createF1Track(textures: GameTextures, trackId: TrackId = 'classi
     totalLength,
     trackWidth,
     gantryLights,
+    drsZoneMask,
+    setRacingLineVisible: (visible: boolean) => {
+      racingLineMesh.visible = visible;
+    },
     update,
     getClosestSample
   };

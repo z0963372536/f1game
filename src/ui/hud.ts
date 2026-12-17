@@ -44,6 +44,7 @@ export class HudManager {
   private brakeFill = document.getElementById('hud-brake-fill')!;
   private gforceEl = document.getElementById('hud-gforce')!;
   private drsTagEl = document.getElementById('hud-drs-tag')!;
+  private touchDrsBtn = document.getElementById('touch-drs-btn');
   private camLabelEl = document.getElementById('hud-cam-label')!;
   private audioLabelEl = document.getElementById('hud-audio-label')!;
   private toastEl = document.getElementById('hud-toast')!;
@@ -274,8 +275,12 @@ export class HudManager {
     this.fuelLapsEl.textContent = `~${t.fuelLapsRemaining.toFixed(0)}L`;
     const totalG = Math.hypot(t.lateralG, t.longitudinalG);
     this.gforceEl.textContent = `${totalG.toFixed(1)}G`;
-    this.drsTagEl.textContent = t.drsActive ? 'DRS' : 'AUTO';
-    this.drsTagEl.style.color = t.drsActive ? '#22c55e' : '#cbd5e1';
+    this.drsTagEl.textContent = t.drsActive ? 'DRS ON' : t.drsAvailable ? 'DRS [E]' : 'AUTO';
+    this.drsTagEl.style.color = t.drsActive ? '#22c55e' : t.drsAvailable ? '#fbbf24' : '#cbd5e1';
+    if (this.touchDrsBtn) {
+      this.touchDrsBtn.classList.toggle('ready', t.drsAvailable && !t.drsActive);
+      this.touchDrsBtn.classList.toggle('active', t.drsActive);
+    }
 
     this.vignetteEl.style.opacity = (0.3 + Math.min(0.45, (t.speedKmh / 330) * 0.45)).toFixed(2);
 

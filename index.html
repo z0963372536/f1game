@@ -71,6 +71,7 @@
                 <li><kbd>S</kbd> / <kbd>↓</kbd> 煞車 / 倒車</li>
                 <li><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> 轉向</li>
                 <li><kbd>C</kbd> 切換視角（T-Cam / 駕駛艙 / 車後追尾）</li>
+                <li><kbd>E</kbd> / <kbd>Shift</kbd> 開啟 DRS · <kbd>L</kbd> 煞車線</li>
                 <li><kbd>R</kbd> 重置回賽道</li>
               </ul>
             </div>
@@ -151,11 +152,15 @@
           <button id="btn-audio" class="hud-btn" title="音效開關">
             音效: <span id="hud-audio-label">ON</span>
           </button>
+          <button id="btn-racing-line" class="hud-btn" title="動態煞車線 (L)">
+            路線: <span id="hud-line-label">ON</span>
+          </button>
           <button id="btn-steer-mode" class="hud-btn mobile-only-btn" title="切換轉向方式">
             轉向: <span id="hud-steer-label">體感</span>
           </button>
           <button id="btn-fullscreen" class="hud-btn mobile-only-btn" title="全螢幕">⛶</button>
           <button id="btn-reset" class="hud-btn" title="重置賽車 (R)">重置</button>
+          <button id="btn-menu" class="hud-btn" title="返回選單">選單</button>
         </div>
 
         <div id="hud-toast" class="hud-toast hidden"></div>
@@ -285,6 +290,7 @@
             </button>
           </div>
           <div class="touch-right">
+            <button id="touch-drs-btn" class="touch-btn drs-btn" aria-label="DRS">DRS</button>
             <button id="touch-brake-btn" class="touch-btn pedal-btn brake" aria-label="煞車">
               <span>BRAKE</span>
             </button>

@@ -22,6 +22,7 @@ export class CarPhysics {
   public rollAngle = 0;
   public pitchAngle = 0;
   public drsActive = false;
+  private drsArmed = false;
 
   private track: TrackData;
   private hintSampleIdx = 0;
@@ -99,6 +100,15 @@ export class CarPhysics {
     this.currentLapProfile = new Array(this.deltaBuckets).fill(null);
     this.currentGhostFrames = [];
     this.lastGhostRecordMs = -100;
+    this.drsArmed = false;
+    this.drsActive = false;
+  }
+
+  public toggleDrs() {
+    const inZone = this.track.drsZoneMask[this.hintSampleIdx] ?? false;
+    if (inZone && Math.abs(this.speedMs) * 3.6 > 130) {
+      this.drsArmed = !this.drsArmed;
+    }
   }
 
   public getGhostPose(): { x: number; y: number; z: number; heading: number } | null {
@@ -141,21 +151,22 @@ export class CarPhysics {
     const throttle = canDrive ? input.throttle : 0;
     const brake = canDrive ? input.brake : 0;
 
-    // DRS activates automatically on high-speed straights when full throttle & straight wheel
-    this.drsActive =
-      canDrive &&
-      throttle > 0.8 &&
-      speedKmh > 215 &&
-      Math.abs(input.steer) < 0.15 &&
-      closest.sample.curvature < 0.018;
+    // DRS Zone detection & manual activation (auto-closes on brake, lift, or zone exit)
+    const inDrsZone = this.track.drsZoneMask[closest.index] ?? false;
+    const drsAvailable = canDrive && inDrsZone && speedKmh > 130;
+    if (!drsAvailable || brake > 0.05 || throttle < 0.35) {
+      this.drsArmed = false;
+    }
+    this.drsActive = drsAvailable && this.drsArmed;
 
     let accel = 0;
     if (canDrive) {
       if (throttle > 0) {
-        // F1 torque curve: explosive low-end, tapers cleanly toward top speed
-        const topSpeedMs = (this.drsActive ? 344 : 330) / 3.6;
+        // F1 torque curve: explosive low-end, DRS opens +26 km/h top speed & high-speed pull
+        const topSpeedMs = (this.drsActive ? 356 : 330) / 3.6;
         const speedRatio = Math.max(0, this.speedMs / topSpeedMs);
-        const engineForce = 31.5 * Math.pow(1 - Math.min(0.96, speedRatio * 0.92), 0.72);
+        const drsBoost = this.drsActive && speedKmh > 160 ? 1.16 : 1.0;
+        const engineForce = 31.5 * drsBoost * Math.pow(1 - Math.min(0.96, speedRatio * 0.92), 0.72);
         accel += throttle * engineForce;
       }
 
@@ -173,14 +184,15 @@ export class CarPhysics {
       this.rpm = THREE.MathUtils.lerp(this.rpm, 10800, 0.18);
     }
 
-    // Aerodynamic drag + rolling resistance + off-track gravel drag
-    const drag = 0.0011 * this.speedMs * Math.abs(this.speedMs) + 0.35 * Math.sign(this.speedMs);
+    // Aerodynamic drag (reduced by 28% when DRS is open) + rolling resistance + gravel drag
+    const aeroCoeff = this.drsActive ? 0.00079 : 0.0011;
+    const drag = aeroCoeff * this.speedMs * Math.abs(this.speedMs) + 0.35 * Math.sign(this.speedMs);
     const gravelDrag = offTrack ? 4.8 * this.speedMs * 0.14 : 0;
     accel -= drag + gravelDrag;
 
     const prevSpeed = this.speedMs;
     this.speedMs += accel * clampedDt;
-    this.speedMs = THREE.MathUtils.clamp(this.speedMs, -22, 348 / 3.6);
+    this.speedMs = THREE.MathUtils.clamp(this.speedMs, -22, 360 / 3.6);
     if (Math.abs(this.speedMs) < 0.12 && throttle === 0 && brake === 0) {
       this.speedMs = 0;
     }
@@ -413,6 +425,7 @@ export class CarPhysics {
       brake,
       steerAngle: this.steerAngle,
       drsActive: this.drsActive,
+      drsAvailable,
       onCurb,
       offTrack,
       lateralG: latG,
