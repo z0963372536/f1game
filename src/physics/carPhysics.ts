@@ -77,10 +77,18 @@ export class CarPhysics {
     this.resetToStart();
   }
 
-  public resetToStart() {
+  public resetToStart(gridSlot?: number) {
     const start = this.track.samples[0];
-    // Place just behind start line
-    this.position.copy(start.position).addScaledVector(start.tangent, -8);
+    const slot = gridSlot ?? 0;
+    const row = Math.floor(slot / 2);
+    const col = slot % 2 === 0 ? -1 : 1;
+    const backDist = 8 + row * 11;
+    const lat = gridSlot === undefined ? 0 : col * 2.85;
+
+    this.position
+      .copy(start.position)
+      .addScaledVector(start.tangent, -backDist)
+      .addScaledVector(start.right, lat);
     this.position.y = start.position.y;
     this.heading = Math.atan2(start.tangent.x, start.tangent.z);
     this.speedMs = 0;
@@ -90,8 +98,10 @@ export class CarPhysics {
     this.rpm = IDLE_RPM;
     this.rollAngle = 0;
     this.pitchAngle = 0;
-    this.hintSampleIdx = this.track.samples.length - 2;
-    this.prevProgress = 0.99;
+    this.lapNumber = 1;
+    this.bestLapTimeMs = this.bestLapTimeMs ?? null;
+    this.hintSampleIdx = this.track.samples.length - 3;
+    this.prevProgress = 0.99 - row * 0.002;
     this.currentLapTimeMs = 0;
     this.sectorIndex = 0;
     this.sectorStartMs = 0;
@@ -103,6 +113,25 @@ export class CarPhysics {
     this.lastGhostRecordMs = -100;
     this.drsArmed = false;
     this.drsActive = false;
+  }
+
+  public getProgress(): number {
+    return this.prevProgress;
+  }
+
+  public getLapNumber(): number {
+    return this.lapNumber;
+  }
+
+  public getTotalDistance(): number {
+    const s = this.track.samples[this.hintSampleIdx];
+    const baseDist = s ? s.distance : 0;
+    return (this.lapNumber - 1) * this.track.totalLength + baseDist;
+  }
+
+  public applyCollisionJolt(intensity: number, side: number) {
+    this.impactRoll = side * (0.04 + intensity * 0.09);
+    this.impactPitch = -intensity * 0.06;
   }
 
   public setWeather(wet: boolean) {

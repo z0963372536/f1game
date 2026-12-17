@@ -24,6 +24,8 @@ function formatSectorTime(ms: number | null): string {
 
 export class HudManager {
   private lapEl = document.getElementById('hud-lap')!;
+  private totalLapsEl = document.getElementById('hud-total-laps')!;
+  private posBadgeEl = document.getElementById('hud-pos-badge')!;
   private sectorEl = document.getElementById('hud-sector')!;
   private currentLapEl = document.getElementById('hud-current-lap')!;
   private deltaEl = document.getElementById('hud-delta')!;
@@ -210,7 +212,21 @@ export class HudManager {
       lightsCount === 0 ? 'LIGHTS OUT & AWAY WE GO!' : 'STAND BY...';
   }
 
-  public update(t: TelemetryState, ghostPos: { x: number; z: number } | null = null) {
+  public setRaceHud(isRace: boolean, positionRank: number, totalCars: number, totalLaps: number) {
+    this.posBadgeEl.classList.toggle('hidden', !isRace);
+    if (isRace) {
+      this.posBadgeEl.textContent = `POS ${positionRank}/${totalCars}`;
+      this.totalLapsEl.textContent = `/${totalLaps}`;
+    } else {
+      this.totalLapsEl.textContent = '';
+    }
+  }
+
+  public update(
+    t: TelemetryState,
+    ghostPos: { x: number; z: number } | null = null,
+    aiMarkers: { x: number; z: number; color: string }[] = []
+  ) {
     const now = performance.now();
     const dtHours = Math.min(0.1, (now - this.lastTickTime) / 1000) / 3600;
     this.lastTickTime = now;
@@ -306,7 +322,7 @@ export class HudManager {
     this.drawTachometer(rpmNorm, t.throttle);
     this.drawMFD(totalG, t.throttle);
     this.drawMobileCluster(t, rpmNorm);
-    this.drawMinimap(t, ghostPos);
+    this.drawMinimap(t, ghostPos, aiMarkers);
   }
 
   private drawSpeedometer(speedKmh: number, fuelPercent: number, brake: number) {
@@ -708,7 +724,11 @@ export class HudManager {
     ctx.shadowBlur = 0;
   }
 
-  private drawMinimap(t: TelemetryState, ghostPos: { x: number; z: number } | null = null) {
+  private drawMinimap(
+    t: TelemetryState,
+    ghostPos: { x: number; z: number } | null = null,
+    aiMarkers: { x: number; z: number; color: string }[] = []
+  ) {
     const ctx = this.minimapCtx;
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
@@ -745,6 +765,21 @@ export class HudManager {
       ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const ai of aiMarkers) {
+      const ax = ai.x * this.mapBounds.scale + this.mapBounds.offX;
+      const ay = ai.z * this.mapBounds.scale + this.mapBounds.offY;
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.fillStyle = ai.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 1.2;
       ctx.stroke();
       ctx.restore();

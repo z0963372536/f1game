@@ -4,6 +4,28 @@ export type TrackId = 'classic' | 'night' | 'alpine' | 'suzuka' | 'hanoi' | 'cot
 
 export type WeatherMode = 'dry' | 'wet';
 
+export type GameMode = 'timetrial' | 'race';
+
+export type AiDifficulty = 'easy' | 'medium' | 'hard';
+
+export type TeamColorId = 'ferrari' | 'redbull' | 'mercedes' | 'mclaren' | 'aston' | 'alpine';
+
+export interface TeamPreset {
+  id: TeamColorId;
+  name: string;
+  colorHex: number;
+  cssColor: string;
+}
+
+export const TEAM_PRESETS: TeamPreset[] = [
+  { id: 'ferrari', name: 'Scuderia Red', colorHex: 0xdc0000, cssColor: '#dc0000' },
+  { id: 'redbull', name: 'Oracle Navy', colorHex: 0x1d4ed8, cssColor: '#1d4ed8' },
+  { id: 'mercedes', name: 'Silver Arrows', colorHex: 0xcbd5e1, cssColor: '#cbd5e1' },
+  { id: 'mclaren', name: 'Papaya Orange', colorHex: 0xf97316, cssColor: '#f97316' },
+  { id: 'aston', name: 'British Green', colorHex: 0x059669, cssColor: '#059669' },
+  { id: 'alpine', name: 'Alpine Cyan', colorHex: 0x0ea5e9, cssColor: '#0ea5e9' }
+];
+
 export type CameraMode = 'tcam' | 'cockpit' | 'chase';
 
 export type GamePhase = 'menu' | 'countdown' | 'racing';

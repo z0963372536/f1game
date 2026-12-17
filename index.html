@@ -68,6 +68,41 @@
             <button class="weather-btn" data-weather="wet" type="button">🌧️ 雨天 WET</button>
           </div>
 
+          <div class="mode-selector" id="mode-selector">
+            <button class="mode-btn active" data-mode="timetrial" type="button">⏱️ 計時賽 TIME TRIAL</button>
+            <button class="mode-btn" data-mode="race" type="button">🏁 競賽模式 RACE (6車)</button>
+          </div>
+
+          <div id="race-options-panel" class="race-options-panel hidden">
+            <div class="race-opt-row">
+              <span class="race-opt-label">比賽圈數</span>
+              <div class="race-opt-group" id="laps-selector">
+                <button class="opt-pill active" data-laps="3" type="button">3 圈</button>
+                <button class="opt-pill" data-laps="5" type="button">5 圈</button>
+              </div>
+            </div>
+            <div class="race-opt-row">
+              <span class="race-opt-label">AI 難度</span>
+              <div class="race-opt-group" id="diff-selector">
+                <button class="opt-pill" data-diff="easy" type="button">簡單</button>
+                <button class="opt-pill active" data-diff="medium" type="button">標準</button>
+                <button class="opt-pill" data-diff="hard" type="button">困難</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="color-selector-row">
+            <span class="race-opt-label">賽車顏色</span>
+            <div class="color-swatches" id="team-color-selector">
+              <button class="color-swatch active" data-team="ferrari" style="background:#dc0000" title="Scuderia Red" type="button"></button>
+              <button class="color-swatch" data-team="redbull" style="background:#1d4ed8" title="Oracle Navy" type="button"></button>
+              <button class="color-swatch" data-team="mercedes" style="background:#cbd5e1" title="Silver Arrows" type="button"></button>
+              <button class="color-swatch" data-team="mclaren" style="background:#f97316" title="Papaya Orange" type="button"></button>
+              <button class="color-swatch" data-team="aston" style="background:#059669" title="British Green" type="button"></button>
+              <button class="color-swatch" data-team="alpine" style="background:#0ea5e9" title="Alpine Cyan" type="button"></button>
+            </div>
+          </div>
+
           <div class="controls-grid">
             <div class="control-box">
               <h3>電腦鍵盤</h3>
@@ -130,7 +165,8 @@
         <!-- Top Left: Lap & Sector Timing -->
         <div class="hud-panel timing-panel">
           <div class="timing-header">
-            <span class="lap-badge">LAP <strong id="hud-lap">1</strong></span>
+            <span class="lap-badge">LAP <strong id="hud-lap">1</strong><span id="hud-total-laps"></span></span>
+            <span id="hud-pos-badge" class="pos-badge hidden">POS 1/6</span>
             <span id="hud-sector" class="sector-badge">S1</span>
           </div>
           <div class="lap-time-row">
@@ -176,6 +212,19 @@
         </div>
 
         <div id="hud-toast" class="hud-toast hidden"></div>
+
+        <!-- Race Finish Results Overlay -->
+        <div id="race-results-overlay" class="overlay hidden">
+          <div class="results-card">
+            <div class="badge">GRAND PRIX FINISH</div>
+            <h2 id="results-headline">🏆 P1 · 冠軍！</h2>
+            <div id="results-list" class="results-list"></div>
+            <div class="results-actions">
+              <button id="btn-race-again" class="btn-primary" type="button">再比一場</button>
+              <button id="btn-results-menu" class="hud-btn results-menu-btn" type="button">返回選單</button>
+            </div>
+          </div>
+        </div>
 
         <!-- Top Right: Minimap -->
         <div class="hud-panel minimap-panel">

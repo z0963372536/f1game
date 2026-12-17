@@ -16,6 +16,7 @@ export interface F1CarVisuals {
   cockpitCamAnchor: THREE.Object3D;
   tCamAnchor: THREE.Object3D;
   chaseCamAnchor: THREE.Object3D;
+  setTeamColor: (colorHex: number) => void;
   updateVisuals: (params: {
     speedMs: number;
     steerAngle: number;
@@ -651,8 +652,37 @@ export function createF1Car(textures: GameTextures): F1CarVisuals {
   chaseCamAnchor.position.set(0, 2.35, -5.85);
   root.add(chaseCamAnchor);
 
-  // Track GLB front steer pivots when custom GLB model is loaded
+  // Track GLB front steer pivots & body materials for team livery tinting
   const glbSteerPivots: THREE.Group[] = [];
+  const glbBodyMats: THREE.MeshStandardMaterial[] = [];
+  let pendingTeamHex = 0xdc0000;
+
+  const teamAccentMat = new THREE.MeshStandardMaterial({
+    color: pendingTeamHex,
+    emissive: new THREE.Color(pendingTeamHex),
+    emissiveIntensity: 0.16,
+    roughness: 0.28,
+    metalness: 0.55
+  });
+  const playerTCamAccent = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.065, 0.14), teamAccentMat);
+  playerTCamAccent.position.set(0, 1.12, -0.34);
+  root.add(playerTCamAccent);
+
+  const applyTeamTint = (hex: number) => {
+    pendingTeamHex = hex;
+    teamAccentMat.color.setHex(hex);
+    teamAccentMat.emissiveIntensity = 0;
+    const tint = new THREE.Color(hex).lerp(new THREE.Color(0xffffff), 0.25);
+    for (const mat of glbBodyMats) {
+      mat.color.copy(tint);
+      mat.roughness = Math.min(mat.roughness ?? 0.3, 0.24);
+      mat.metalness = Math.max(mat.metalness ?? 0.3, 0.45);
+      mat.envMapIntensity = 1.55;
+      if (mat.emissive) {
+        mat.emissiveIntensity = 0;
+      }
+    }
+  };
 
   // Load external Sketchfab / custom GLB F1 model if present in public/models/f1_car.glb
   const gltfLoader = new GLTFLoader();
@@ -691,12 +721,16 @@ export function createF1Car(textures: GameTextures): F1CarVisuals {
             if (mat && 'envMapIntensity' in mat) {
               (mat as THREE.MeshStandardMaterial).envMapIntensity = 1.3;
             }
+            if (m.name !== 'Object_5' && mat) {
+              glbBodyMats.push(mat as THREE.MeshStandardMaterial);
+            }
           }
           if (m.name === 'Object_5') {
             mergedWheelMesh = m;
           }
         }
       });
+      applyTeamTint(pendingTeamHex);
 
       // Hide procedural fallback body & wheels, keep camera anchors & steering wheel
       for (const child of chassisGroup.children) {
@@ -854,6 +888,7 @@ export function createF1Car(textures: GameTextures): F1CarVisuals {
     cockpitCamAnchor,
     tCamAnchor,
     chaseCamAnchor,
+    setTeamColor: applyTeamTint,
     updateVisuals: ({
       speedMs,
       steerAngle,

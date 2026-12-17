@@ -6,6 +6,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { createGameTextures, createMountainHorizon, createSkyAndEnvironment } from './graphics/textures';
 import { createF1Car } from './graphics/f1Car';
+import { createAiCarVisual, type AiCarVisual } from './graphics/aiCar';
 import { createGhostCar } from './graphics/ghostCar';
 import { createF1Track } from './graphics/track';
 import {
@@ -16,10 +17,25 @@ import {
 } from './records/trackRecords';
 import { ParticleSystem } from './graphics/particles';
 import { CarPhysics } from './physics/carPhysics';
+import {
+  AiRacer,
+  resolveCarCollisions,
+  type CarCollisionBody,
+  type RaceParticipantState
+} from './physics/aiRacer';
 import { InputManager } from './input/inputManager';
 import { SoundEngine } from './audio/soundEngine';
 import { HudManager } from './ui/hud';
-import type { CameraMode, GamePhase, TrackId, WeatherMode } from './types';
+import {
+  TEAM_PRESETS,
+  type AiDifficulty,
+  type CameraMode,
+  type GameMode,
+  type GamePhase,
+  type TeamColorId,
+  type TrackId,
+  type WeatherMode
+} from './types';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 
@@ -39,6 +55,12 @@ const steerLabel = document.getElementById('hud-steer-label')!;
 const btnFullscreen = document.getElementById('btn-fullscreen')!;
 const btnReset = document.getElementById('btn-reset')!;
 const btnMenu = document.getElementById('btn-menu')!;
+const raceResultsOverlay = document.getElementById('race-results-overlay')!;
+const resultsHeadline = document.getElementById('results-headline')!;
+const resultsList = document.getElementById('results-list')!;
+const btnRaceAgain = document.getElementById('btn-race-again')!;
+const btnResultsMenu = document.getElementById('btn-results-menu')!;
+const raceOptionsPanel = document.getElementById('race-options-panel')!;
 
 // 1. Renderer
 const renderer = new THREE.WebGLRenderer({
@@ -59,6 +81,10 @@ scene.fog = new THREE.FogExp2(0xc7b5a6, 0.00075);
 
 let selectedTrackId: TrackId = 'classic';
 let selectedWeather: WeatherMode = 'dry';
+let selectedMode: GameMode = 'timetrial';
+let selectedLaps = 3;
+let selectedDifficulty: AiDifficulty = 'medium';
+let selectedTeamId: TeamColorId = 'ferrari';
 let skyEnv = createSkyAndEnvironment(renderer, scene, selectedTrackId, selectedWeather);
 let mountains = createMountainHorizon(scene, selectedTrackId);
 
@@ -111,6 +137,23 @@ scene.add(car.root);
 const ghostCar = createGhostCar();
 scene.add(ghostCar.root);
 
+interface AiEntry {
+  racer: AiRacer;
+  visual: AiCarVisual;
+}
+let aiEntries: AiEntry[] = [];
+let raceElapsedMs = 0;
+let playerFinished = false;
+let playerFinishTimeMs: number | null = null;
+let lastCollisionAudioMs = 0;
+
+const clearAiCars = () => {
+  for (const entry of aiEntries) {
+    scene.remove(entry.visual.root);
+  }
+  aiEntries = [];
+};
+
 const particles = new ParticleSystem();
 scene.add(particles.group);
 
@@ -126,7 +169,7 @@ const createPhysicsForTrack = (targetTrack: typeof track, trackId: TrackId) =>
       const secs = (lapMs / 1000).toFixed(3);
       const medal = getMedalForTime(trackId, lapMs);
       const medalTag = medal ? ` · ${formatMedalBadge(medal)}` : '';
-      if (isBest) {
+      if (isBest && selectedMode === 'timetrial') {
         saveTrackRecord(trackId, {
           bestLapMs: lapMs,
           bestProfile,
@@ -134,10 +177,24 @@ const createPhysicsForTrack = (targetTrack: typeof track, trackId: TrackId) =>
         });
         hud.refreshMenuTrackRecords();
       }
-      hud.showToast(
-        isBest ? `NEW BEST LAP! ${secs}s${medalTag}` : `LAP COMPLETED: ${secs}s${medalTag}`,
-        3000
-      );
+      if (selectedMode === 'race') {
+        const completedLap = physics.getLapNumber();
+        if (completedLap >= selectedLaps && !playerFinished) {
+          playerFinished = true;
+          playerFinishTimeMs = raceElapsedMs;
+          showRaceResults();
+        } else {
+          hud.showToast(
+            isBest ? `LAP ${completedLap}/${selectedLaps} · FASTEST ${secs}s` : `LAP ${completedLap}/${selectedLaps} · ${secs}s`,
+            2400
+          );
+        }
+      } else {
+        hud.showToast(
+          isBest ? `NEW BEST LAP! ${secs}s${medalTag}` : `LAP COMPLETED: ${secs}s${medalTag}`,
+          3000
+        );
+      }
     },
     (intensity, wallSide) => {
       impactShake = Math.max(impactShake, intensity * 0.22);
@@ -261,6 +318,56 @@ weatherBtns.forEach((btn) => {
   });
 });
 
+const modeBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.mode-btn'));
+modeBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const m = btn.getAttribute('data-mode') as GameMode | null;
+    if (!m || m === selectedMode) return;
+    selectedMode = m;
+    modeBtns.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    raceOptionsPanel.classList.toggle('hidden', m !== 'race');
+    btnStart.textContent = m === 'race' ? '開始大獎賽' : '開始計時賽';
+  });
+});
+
+const lapBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('#laps-selector .opt-pill'));
+lapBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const laps = Number(btn.getAttribute('data-laps'));
+    if (!laps) return;
+    selectedLaps = laps;
+    lapBtns.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+const diffBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('#diff-selector .opt-pill'));
+diffBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const d = btn.getAttribute('data-diff') as AiDifficulty | null;
+    if (!d) return;
+    selectedDifficulty = d;
+    diffBtns.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+const colorSwatches = Array.from(document.querySelectorAll<HTMLButtonElement>('.color-swatch'));
+colorSwatches.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tid = btn.getAttribute('data-team') as TeamColorId | null;
+    if (!tid) return;
+    selectedTeamId = tid;
+    colorSwatches.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const preset = TEAM_PRESETS.find((t) => t.id === tid);
+    if (preset) {
+      car.setTeamColor(preset.colorHex);
+    }
+  });
+});
+
 let phase: GamePhase = 'menu';
 let cameraMode: CameraMode = 'tcam';
 let racingLineVisible = true;
@@ -380,6 +487,84 @@ btnFullscreen.addEventListener('click', async () => {
   }
 });
 
+const formatRaceTime = (ms: number | null) => {
+  if (ms === null) return 'RACING';
+  const totalMs = Math.max(0, Math.round(ms));
+  const mins = Math.floor(totalMs / 60000);
+  const secs = Math.floor((totalMs % 60000) / 1000);
+  const millis = totalMs % 1000;
+  return `${mins}:${String(secs).padStart(2, '0')}.${String(millis).padStart(3, '0')}`;
+};
+
+const getSortedStandings = (): RaceParticipantState[] => {
+  const playerTeam = TEAM_PRESETS.find((t) => t.id === selectedTeamId) ?? TEAM_PRESETS[0];
+  const playerState: RaceParticipantState = {
+    id: 'player',
+    name: `YOU (${playerTeam.name})`,
+    cssColor: playerTeam.cssColor,
+    isPlayer: true,
+    position: physics.position,
+    heading: physics.heading,
+    speedMs: physics.speedMs,
+    lateralVel: physics.lateralVel,
+    lap: physics.getLapNumber(),
+    progress: physics.getProgress(),
+    totalDistance: physics.getTotalDistance(),
+    finished: playerFinished,
+    finishTimeMs: playerFinishTimeMs,
+    bestLapMs: null
+  };
+  const all: RaceParticipantState[] = [
+    playerState,
+    ...aiEntries.map((e) => ({
+      id: e.racer.id,
+      name: e.racer.team.name,
+      cssColor: e.racer.team.cssColor,
+      isPlayer: false,
+      position: e.racer.position,
+      heading: e.racer.heading,
+      speedMs: e.racer.speedMs,
+      lateralVel: e.racer.lateralVel,
+      lap: e.racer.lap,
+      progress: e.racer.progress,
+      totalDistance: e.racer.totalDistance,
+      finished: e.racer.finished,
+      finishTimeMs: e.racer.finishTimeMs,
+      bestLapMs: e.racer.bestLapMs
+    }))
+  ];
+
+  all.sort((a, b) => {
+    if (a.finished && b.finished) {
+      return (a.finishTimeMs ?? 0) - (b.finishTimeMs ?? 0);
+    }
+    if (a.finished !== b.finished) return a.finished ? -1 : 1;
+    return b.totalDistance - a.totalDistance;
+  });
+  return all;
+};
+
+const showRaceResults = () => {
+  const standings = getSortedStandings();
+  const playerRank = standings.findIndex((s) => s.isPlayer) + 1;
+  const medal = playerRank === 1 ? '🏆 ' : playerRank === 2 ? '🥈 ' : playerRank === 3 ? '🥉 ' : '🏁 ';
+  resultsHeadline.textContent = `${medal}P${playerRank} 完賽！`;
+  resultsList.innerHTML = standings
+    .map(
+      (s, idx) => `
+      <div class="result-row ${s.isPlayer ? 'player' : ''}">
+        <div class="result-left">
+          <span>P${idx + 1}</span>
+          <span class="result-dot" style="background:${s.cssColor}"></span>
+          <span>${s.name}</span>
+        </div>
+        <span>${formatRaceTime(s.finishTimeMs)}</span>
+      </div>`
+    )
+    .join('');
+  raceResultsOverlay.classList.remove('hidden');
+};
+
 const startCountdown = async () => {
   sound.init();
   sound.setMuted(userMuted);
@@ -393,8 +578,46 @@ const startCountdown = async () => {
     steerLabel.textContent = '按鍵';
   }
   menuOverlay.classList.add('hidden');
+  raceResultsOverlay.classList.add('hidden');
   hudEl.classList.remove('hidden');
-  physics.resetToStart();
+
+  clearAiCars();
+  raceElapsedMs = 0;
+  playerFinished = false;
+  playerFinishTimeMs = null;
+
+  if (selectedMode === 'race') {
+    const playerSlot = Math.floor(Math.random() * 6);
+    physics.resetToStart(playerSlot);
+
+    const remainingTeams = TEAM_PRESETS.filter((t) => t.id !== selectedTeamId);
+    const remainingSlots = [0, 1, 2, 3, 4, 5].filter((s) => s !== playerSlot);
+
+    remainingTeams.forEach((team, idx) => {
+      const slot = remainingSlots[idx];
+      const paceOffset = (idx - 2) * 0.012;
+      const racer = new AiRacer(track, {
+        team,
+        difficulty: selectedDifficulty,
+        paceOffset,
+        gridSlot: slot,
+        totalLaps: selectedLaps,
+        isWet: selectedWeather === 'wet'
+      });
+      const visual = createAiCarVisual(team.colorHex);
+      visual.root.position.copy(racer.position);
+      visual.root.rotation.set(0, racer.heading, 0);
+      scene.add(visual.root);
+      aiEntries.push({ racer, visual });
+    });
+
+    hud.setRaceHud(true, playerSlot + 1, 6, selectedLaps);
+    hud.showToast(`隨機起跑排位：P${playerSlot + 1} / 6`, 2400);
+  } else {
+    physics.resetToStart();
+    hud.setRaceHud(false, 1, 1, 1);
+  }
+
   phase = 'countdown';
   countdownTimer = 0;
   lastLightStage = 0;
@@ -403,9 +626,12 @@ const startCountdown = async () => {
 
 const returnToMenu = () => {
   phase = 'menu';
+  clearAiCars();
   physics.resetToStart();
   ghostCar.setVisible(false);
+  raceResultsOverlay.classList.add('hidden');
   hud.updateLights(-1);
+  hud.setRaceHud(false, 1, 1, 1);
   hud.refreshMenuTrackRecords();
   hudEl.classList.add('hidden');
   menuOverlay.classList.remove('hidden');
@@ -414,6 +640,8 @@ const returnToMenu = () => {
 
 btnStart.addEventListener('click', startCountdown);
 btnMenu.addEventListener('click', returnToMenu);
+btnRaceAgain.addEventListener('click', startCountdown);
+btnResultsMenu.addEventListener('click', returnToMenu);
 
 const handleResize = () => {
   window.scrollTo(0, 0);
@@ -487,9 +715,72 @@ function animate(now: number) {
   const telemetry = physics.step(
     dt,
     inputState,
-    phase === 'racing',
+    phase === 'racing' && !playerFinished,
     lightsCount
   );
+
+  // Race Mode: Step AI opponents & resolve car-to-car collisions
+  let aiMarkers: { x: number; z: number; color: string }[] = [];
+  if (selectedMode === 'race' && phase !== 'menu' && aiEntries.length > 0) {
+    if (phase === 'racing') {
+      raceElapsedMs += dt * 1000;
+      const participants = getSortedStandings();
+      for (const entry of aiEntries) {
+        entry.racer.step(dt, true, participants);
+      }
+
+      const bodies: CarCollisionBody[] = [
+        {
+          id: 'player',
+          position: physics.position,
+          heading: physics.heading,
+          speedMs: physics.speedMs,
+          lateralVel: physics.lateralVel,
+          isPlayer: true
+        },
+        ...aiEntries.map((e) => ({
+          id: e.racer.id,
+          position: e.racer.position,
+          heading: e.racer.heading,
+          speedMs: e.racer.speedMs,
+          lateralVel: e.racer.lateralVel,
+          isPlayer: false
+        }))
+      ];
+
+      const impact = resolveCarCollisions(bodies);
+      physics.speedMs = bodies[0].speedMs;
+      physics.lateralVel = bodies[0].lateralVel;
+      for (let i = 0; i < aiEntries.length; i++) {
+        aiEntries[i].racer.speedMs = bodies[i + 1].speedMs;
+        aiEntries[i].racer.lateralVel = bodies[i + 1].lateralVel;
+      }
+
+      if (impact && now - lastCollisionAudioMs > 160) {
+        lastCollisionAudioMs = now;
+        physics.applyCollisionJolt(impact.intensity, impact.side);
+        impactShake = Math.max(impactShake, impact.intensity * 0.24);
+        particles.emitImpactSparks(physics.position, physics.heading, impact.side, impact.intensity);
+        sound.playCollision(impact.intensity);
+      }
+
+      const standings = getSortedStandings();
+      const playerRank = standings.findIndex((s) => s.isPlayer) + 1;
+      hud.setRaceHud(true, playerRank, 6, selectedLaps);
+    }
+
+    for (const entry of aiEntries) {
+      entry.visual.root.position.copy(entry.racer.position);
+      entry.visual.root.rotation.set(0, entry.racer.heading, 0);
+      entry.visual.updateVisuals(entry.racer.speedMs, entry.racer.steerAngle, dt);
+    }
+
+    aiMarkers = aiEntries.map((e) => ({
+      x: e.racer.position.x,
+      z: e.racer.position.z,
+      color: e.racer.team.cssColor
+    }));
+  }
 
   // Sync car transform
   car.root.position.copy(physics.position);
@@ -598,14 +889,15 @@ function animate(now: number) {
   }
 
   if (phase !== 'menu') {
-    const ghostPose = phase === 'racing' ? physics.getGhostPose() : null;
+    const ghostPose =
+      selectedMode === 'timetrial' && phase === 'racing' ? physics.getGhostPose() : null;
     if (ghostPose) {
       ghostCar.setPose(ghostPose.x, ghostPose.y, ghostPose.z, ghostPose.heading);
       ghostCar.setVisible(true);
     } else {
       ghostCar.setVisible(false);
     }
-    hud.update(telemetry, ghostPose);
+    hud.update(telemetry, ghostPose, aiMarkers);
     sound.update(telemetry);
   } else {
     ghostCar.setVisible(false);
