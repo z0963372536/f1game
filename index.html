@@ -104,7 +104,7 @@
           </div>
 
           <div class="controls-grid">
-            <div class="control-box">
+            <div class="control-box desktop-only-box">
               <h3>電腦鍵盤</h3>
               <ul>
                 <li><kbd>W</kbd> / <kbd>↑</kbd> 油門</li>
@@ -115,13 +115,16 @@
                 <li><kbd>R</kbd> 重置回賽道</li>
               </ul>
             </div>
-            <div class="control-box">
+            <div class="control-box mobile-control-box">
               <h3>手機觸控</h3>
-              <ul>
-                <li>建議橫屏遊玩</li>
-                <li>左下角：左 / 右轉向按鍵</li>
-                <li>右下角：煞車 / 油門踏板</li>
-                <li>上方按鈕：切換視角與音效</li>
+              <div class="menu-steer-selector mobile-only-ctrl" id="menu-steer-selector">
+                <button class="opt-pill active" data-steer="gyro" type="button">📡 陀螺儀模式</button>
+                <button class="opt-pill" data-steer="buttons" type="button">🎮 按鈕模式</button>
+              </div>
+              <ul id="mobile-steer-desc">
+                <li><strong>陀螺儀模式</strong>：橫拿左右傾斜控制方向，左煞車、右油門與 DRS</li>
+                <li><strong>按鈕模式</strong>：左下角 ◀ / ▶ 轉向，右下角煞車、油門與 DRS</li>
+                <li>建議橫屏遊玩 · 上方按鈕可隨時切換視角與路線</li>
               </ul>
             </div>
           </div>

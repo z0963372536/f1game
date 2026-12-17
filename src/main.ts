@@ -76,6 +76,7 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance'
 });
 const isMobileDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+document.body.classList.toggle('is-mobile-device', isMobileDevice);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileDevice ? 1.35 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -438,19 +439,38 @@ btnAudio.addEventListener('click', () => {
   hud.setAudioLabel(sound.isMuted());
 });
 
+const menuSteerBtns = Array.from(
+  document.querySelectorAll<HTMLButtonElement>('#menu-steer-selector .opt-pill')
+);
+const syncMenuSteerUI = (mode: 'gyro' | 'buttons') => {
+  menuSteerBtns.forEach((b) => {
+    b.classList.toggle('active', b.getAttribute('data-steer') === mode);
+  });
+  steerLabel.textContent = mode === 'gyro' ? '體感' : '按鍵';
+};
+
+menuSteerBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const mode = btn.getAttribute('data-steer') as 'gyro' | 'buttons' | null;
+    if (!mode) return;
+    input.setSteerMode(mode);
+    syncMenuSteerUI(mode);
+  });
+});
+
 btnSteerMode.addEventListener('click', async () => {
   if (input.getSteerMode() === 'gyro') {
     input.setSteerMode('buttons');
-    steerLabel.textContent = '按鍵';
+    syncMenuSteerUI('buttons');
     hud.showToast('轉向模式：虛擬按鍵', 1500);
   } else {
     const granted = await input.requestGyroPermission();
     if (granted) {
       input.setSteerMode('gyro');
-      steerLabel.textContent = '體感';
+      syncMenuSteerUI('gyro');
       hud.showToast('轉向模式：陀螺儀（左煞車／右油門）', 1800);
     } else {
-      steerLabel.textContent = '按鍵';
+      syncMenuSteerUI('buttons');
       hud.showToast('未取得體感權限，維持虛擬按鍵', 1800);
     }
   }
@@ -594,9 +614,11 @@ const startCountdown = async () => {
   if (isTouch) {
     void tryEnterFullscreen();
   }
-  const granted = await input.requestGyroPermission();
-  if (!granted && input.getSteerMode() === 'buttons') {
-    steerLabel.textContent = '按鍵';
+  if (input.getSteerMode() === 'gyro') {
+    const granted = await input.requestGyroPermission();
+    if (!granted) {
+      syncMenuSteerUI('buttons');
+    }
   }
   menuOverlay.classList.add('hidden');
   raceResultsOverlay.classList.add('hidden');

@@ -491,6 +491,24 @@ button {
   margin-bottom: 22px;
 }
 
+.menu-steer-selector {
+  display: none;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+body.is-mobile-device .desktop-only-box {
+  display: none;
+}
+
+body.is-mobile-device .controls-grid {
+  grid-template-columns: 1fr;
+}
+
+body.is-mobile-device .menu-steer-selector {
+  display: flex;
+}
+
 .control-box {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
