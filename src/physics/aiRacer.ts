@@ -5,7 +5,8 @@ import type { AiDifficulty, TeamPreset } from '../types';
 export interface AiRacerConfig {
   team: TeamPreset;
   difficulty: AiDifficulty;
-  paceOffset: number; // e.g., -0.025 .. +0.025
+  paceOffset: number; // e.g., -0.05 .. +0.05
+  baseLaneOffset: number; // natural preferred lateral offset so AIs don't form a single-file train
   gridSlot: number;
   totalLaps: number;
   isWet: boolean;
@@ -50,6 +51,7 @@ export class AiRacer {
   private targetLateralOffset = 0;
   private difficulty: AiDifficulty;
   private paceOffset: number;
+  private baseLaneOffset: number;
   private totalLaps: number;
   private isWet: boolean;
   private currentLapMs = 0;
@@ -62,6 +64,7 @@ export class AiRacer {
     this.track = track;
     this.difficulty = config.difficulty;
     this.paceOffset = config.paceOffset;
+    this.baseLaneOffset = config.baseLaneOffset;
     this.totalLaps = config.totalLaps;
     this.isWet = config.isWet;
     this.placeOnGrid(config.gridSlot);
@@ -97,7 +100,7 @@ export class AiRacer {
     this.sampleIdx = this.track.samples.length - 3;
 
     const baseDelay = this.difficulty === 'easy' ? 0.35 : this.difficulty === 'medium' ? 0.16 : 0.04;
-    this.reactionDelay = baseDelay + Math.random() * 0.12;
+    this.reactionDelay = baseDelay + (slotIndex % 3) * 0.12 + Math.random() * 0.1;
   }
 
   public step(dt: number, canDrive: boolean, otherCars: RaceParticipantState[]) {
@@ -139,7 +142,28 @@ export class AiRacer {
     // Map curvature -> cornering target speed
     const cornerNorm = THREE.MathUtils.clamp((maxCurv - 0.008) / 0.048, 0, 1);
     const baseTargetSpeed = THREE.MathUtils.lerp(straightTop, 88 / 3.6, Math.pow(cornerNorm, 0.72));
-    const targetSpeed = baseTargetSpeed * diffFactor * wetFactor * (this.finished ? 0.55 : 1.0);
+    let targetSpeed = baseTargetSpeed * diffFactor * wetFactor * (this.finished ? 0.55 : 1.0);
+
+    // Overtake & traffic spacing: fan out into open lanes & avoid tailgating/clumping
+    let desiredLat = this.baseLaneOffset * (1 - cornerNorm * 0.55);
+    for (const other of otherCars) {
+      if (other.id === this.id) continue;
+      const distDiff = other.totalDistance - this.totalDistance;
+      if (distDiff > 0.5 && distDiff < 28) {
+        const dx = other.position.x - this.position.x;
+        const dz = other.position.z - this.position.z;
+        const otherLat = dx * closest.sample.right.x + dz * closest.sample.right.z;
+        const latGap = otherLat - this.lateralOffset;
+        if (Math.abs(latGap) < 3.0) {
+          desiredLat = otherLat >= 0 ? -3.8 : 3.8;
+          // If still very close behind in the same lane, ease off slightly so cars don't pile up
+          if (distDiff < 11.5 && Math.abs(latGap) < 2.2) {
+            targetSpeed = Math.min(targetSpeed, Math.max(12, other.speedMs * 0.92));
+          }
+          break;
+        }
+      }
+    }
 
     // Accelerate or brake smoothly toward targetSpeed
     if (this.speedMs < targetSpeed) {
@@ -149,22 +173,6 @@ export class AiRacer {
     } else {
       const decel = (this.isWet ? 26 : 34) * diffFactor;
       this.speedMs = Math.max(targetSpeed, this.speedMs - decel * clampedDt);
-    }
-
-    // Overtake / traffic avoidance: check cars 2m..26m ahead
-    let desiredLat = 0;
-    for (const other of otherCars) {
-      if (other.id === this.id) continue;
-      const distDiff = other.totalDistance - this.totalDistance;
-      if (distDiff > 1.5 && distDiff < 26) {
-        const dx = other.position.x - this.position.x;
-        const dz = other.position.z - this.position.z;
-        const otherLat = dx * closest.sample.right.x + dz * closest.sample.right.z;
-        if (Math.abs(otherLat - this.lateralOffset) < 2.6) {
-          desiredLat = otherLat >= 0 ? -3.1 : 3.1;
-          break;
-        }
-      }
     }
 
     this.targetLateralOffset = THREE.MathUtils.clamp(desiredLat, -(halfW - 1.6), halfW - 1.6);

@@ -151,7 +151,9 @@ export function createAiCarVisual(teamColorHex: number): AiCarVisual {
   bodyGroup.add(tCamPod);
 
   const wheelMeshes: THREE.Object3D[] = [];
-  const tintColor = new THREE.Color(teamColorHex).lerp(new THREE.Color(0xffffff), 0.25);
+  const tintColor = new THREE.Color(teamColorHex)
+    .lerp(new THREE.Color(0xffffff), 0.35)
+    .multiplyScalar(1.65);
 
   void loadBaseF1Model()
     .then((base) => {

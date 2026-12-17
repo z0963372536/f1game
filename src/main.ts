@@ -593,13 +593,15 @@ const startCountdown = async () => {
     const remainingTeams = TEAM_PRESETS.filter((t) => t.id !== selectedTeamId);
     const remainingSlots = [0, 1, 2, 3, 4, 5].filter((s) => s !== playerSlot);
 
+    const lanePresets = [-2.6, 2.5, -1.2, 1.3, 0.2];
     remainingTeams.forEach((team, idx) => {
       const slot = remainingSlots[idx];
-      const paceOffset = (idx - 2) * 0.012;
+      const paceOffset = (idx - 2) * 0.022;
       const racer = new AiRacer(track, {
         team,
         difficulty: selectedDifficulty,
         paceOffset,
+        baseLaneOffset: lanePresets[idx % lanePresets.length],
         gridSlot: slot,
         totalLaps: selectedLaps,
         isWet: selectedWeather === 'wet'
