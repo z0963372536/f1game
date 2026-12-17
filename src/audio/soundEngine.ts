@@ -10,6 +10,10 @@ export class SoundEngine {
   private osc3: OscillatorNode | null = null;
   private noiseGain: GainNode | null = null;
   private noiseFilter: BiquadFilterNode | null = null;
+  private brakeGain: GainNode | null = null;
+  private brakeFilter: BiquadFilterNode | null = null;
+  private brakeSquealOsc: OscillatorNode | null = null;
+  private brakeSquealGain: GainNode | null = null;
   private muted = false;
   private initialized = false;
 
@@ -87,6 +91,31 @@ export class SoundEngine {
 
     noiseSrc.connect(this.noiseFilter).connect(this.noiseGain).connect(this.masterGain);
     noiseSrc.start();
+
+    // Carbon-ceramic brake pad friction & subtle cornering tire scrub
+    const brakeNoiseSrc = this.ctx.createBufferSource();
+    brakeNoiseSrc.buffer = noiseBuffer;
+    brakeNoiseSrc.loop = true;
+
+    this.brakeFilter = this.ctx.createBiquadFilter();
+    this.brakeFilter.type = 'bandpass';
+    this.brakeFilter.frequency.value = 1650;
+    this.brakeFilter.Q.value = 4.2;
+
+    this.brakeGain = this.ctx.createGain();
+    this.brakeGain.gain.value = 0;
+
+    brakeNoiseSrc.connect(this.brakeFilter).connect(this.brakeGain).connect(this.masterGain);
+    brakeNoiseSrc.start();
+
+    // Subtle high-frequency carbon brake bite
+    this.brakeSquealOsc = this.ctx.createOscillator();
+    this.brakeSquealOsc.type = 'sine';
+    this.brakeSquealOsc.frequency.value = 2150;
+    this.brakeSquealGain = this.ctx.createGain();
+    this.brakeSquealGain.gain.value = 0;
+    this.brakeSquealOsc.connect(this.brakeSquealGain).connect(this.masterGain);
+    this.brakeSquealOsc.start();
 
     this.initialized = true;
   }
@@ -190,5 +219,21 @@ export class SoundEngine {
 
     this.noiseFilter.frequency.setTargetAtTime(noiseHz, now, 0.05);
     this.noiseGain.gain.setTargetAtTime(noiseLevel, now, 0.04);
+
+    // Subtle brake pad friction & cornering tire scrub
+    if (this.brakeGain && this.brakeFilter && this.brakeSquealOsc && this.brakeSquealGain) {
+      const speedFactor = Math.min(1, t.speedKmh / 150);
+      const brakeLoad = t.brake > 0.1 && t.speedKmh > 20 ? t.brake * speedFactor : 0;
+      const cornerScrub =
+        Math.abs(t.lateralG) > 1.7 && t.speedKmh > 60
+          ? Math.min(0.45, ((Math.abs(t.lateralG) - 1.7) / 2.2) * 0.45)
+          : 0;
+      const totalBrakeAudio = Math.min(1, brakeLoad + cornerScrub);
+
+      this.brakeFilter.frequency.setTargetAtTime(1350 + speedFactor * 750, now, 0.05);
+      this.brakeGain.gain.setTargetAtTime(totalBrakeAudio * 0.085, now, 0.04);
+      this.brakeSquealOsc.frequency.setTargetAtTime(1950 + speedFactor * 420, now, 0.06);
+      this.brakeSquealGain.gain.setTargetAtTime(brakeLoad * 0.016, now, 0.05);
+    }
   }
 }
