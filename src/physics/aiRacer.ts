@@ -61,6 +61,13 @@ export class AiRacer {
   private currentLapMs = 0;
   private raceElapsedMs = 0;
   private reactionDelay = 0;
+  private yieldTimer = 0;
+  private yieldSign = 1;
+
+  public triggerYield(awaySign: number, duration = 0.9) {
+    this.yieldTimer = Math.max(this.yieldTimer, duration);
+    this.yieldSign = awaySign >= 0 ? 1 : -1;
+  }
 
   constructor(track: TrackData, config: AiRacerConfig) {
     this.id = config.team.id;
@@ -150,28 +157,55 @@ export class AiRacer {
     const baseTargetSpeed = THREE.MathUtils.lerp(straightTop, 185 / 3.6, Math.pow(cornerNorm, 1.15));
     let targetSpeed = baseTargetSpeed * diffFactor * wetFactor * (this.finished ? 0.55 : 1.0);
 
-    // Individualized cornering & overtaking lines (apex huggers vs wide sweepers + dynamic weave)
+    // Individualized cornering, overtaking, rear-end avoidance & yielding when wedged
+    if (this.yieldTimer > 0) {
+      this.yieldTimer = Math.max(0, this.yieldTimer - clampedDt);
+    }
+
     const timeSway = Math.sin(this.raceElapsedMs * 0.0008 + this.baseLaneOffset) * 1.1;
     let desiredLat =
       this.baseLaneOffset * (1 - cornerNorm * 0.35) +
       this.apexStyle * cornerNorm * 2.2 +
       timeSway * (1 - cornerNorm);
+    let emergencyBrake = false;
+
     for (const other of otherCars) {
       if (other.id === this.id) continue;
       const distDiff = other.totalDistance - this.totalDistance;
-      if (distDiff > 0.5 && distDiff < 28) {
-        const dx = other.position.x - this.position.x;
-        const dz = other.position.z - this.position.z;
-        const otherLat = dx * closest.sample.right.x + dz * closest.sample.right.z;
-        const latGap = otherLat - this.lateralOffset;
-        if (Math.abs(latGap) < 3.0) {
-          desiredLat = otherLat >= 0 ? -4.0 : 4.0;
-          if (distDiff < 10.5 && Math.abs(latGap) < 2.1) {
-            targetSpeed = Math.min(targetSpeed, Math.max(20, other.speedMs * 0.94));
+      const dx = other.position.x - this.position.x;
+      const dz = other.position.z - this.position.z;
+      const otherLat = dx * closest.sample.right.x + dz * closest.sample.right.z;
+      const latGap = otherLat - this.lateralOffset;
+
+      // Side-by-side wedging check: AI yields space cleanly to player/neighbors
+      if (Math.abs(distDiff) <= 5.5 && Math.abs(latGap) < 3.2) {
+        const awaySign = otherLat >= this.lateralOffset ? -1 : 1;
+        this.yieldTimer = Math.max(this.yieldTimer, 0.55);
+        this.yieldSign = awaySign;
+        if (other.isPlayer) {
+          targetSpeed = Math.min(targetSpeed, Math.max(18, other.speedMs * 0.94));
+        }
+      }
+
+      // Rear-end avoidance: scan up to 38m ahead and brake early if blocked
+      if (distDiff > 0.5 && distDiff < 38) {
+        if (Math.abs(latGap) < 3.1) {
+          desiredLat = otherLat >= 0 ? -4.4 : 4.4;
+          if (distDiff < 20 && Math.abs(latGap) < 2.65) {
+            emergencyBrake = true;
+            const safeSpeed =
+              distDiff < 10.5
+                ? Math.max(0, other.speedMs - 4.5)
+                : Math.max(12, other.speedMs * 0.9);
+            targetSpeed = Math.min(targetSpeed, safeSpeed);
           }
           break;
         }
       }
+    }
+
+    if (this.yieldTimer > 0) {
+      desiredLat = this.yieldSign * (halfW - 2.2);
     }
 
     // Accelerate or brake smoothly toward targetSpeed
@@ -180,7 +214,8 @@ export class AiRacer {
       const accel = 31.5 * diffFactor * Math.pow(1 - Math.min(0.95, speedRatio * 0.9), 0.72);
       this.speedMs = Math.min(targetSpeed, this.speedMs + accel * clampedDt);
     } else {
-      const decel = (this.isWet ? 28 : 36) * diffFactor;
+      const baseDecel = emergencyBrake ? 58 : this.isWet ? 28 : 36;
+      const decel = baseDecel * diffFactor;
       this.speedMs = Math.max(targetSpeed, this.speedMs - decel * clampedDt);
     }
 
@@ -256,7 +291,8 @@ export interface CarCollisionBody {
  * Returns player impact info if the player collided this frame.
  */
 export function resolveCarCollisions(
-  bodies: CarCollisionBody[]
+  bodies: CarCollisionBody[],
+  onAiYield?: (aiId: string, awaySign: number) => void
 ): { intensity: number; side: number } | null {
   let playerImpact: { intensity: number; side: number } | null = null;
   const axleOffset = 1.35;
@@ -304,12 +340,23 @@ export function resolveCarCollisions(
       }
 
       if (deepest > 0) {
-        // Separate both cars equally along collision normal
-        const push = deepest * 0.52;
-        a.position.x -= bestNx * push;
-        a.position.z -= bestNz * push;
-        b.position.x += bestNx * push;
-        b.position.z += bestNz * push;
+        // When Player <-> AI collide, AI yields 75% of the separation so player isn't shoved off-track
+        const aRatio = a.isPlayer && !b.isPlayer ? 0.25 : !a.isPlayer && b.isPlayer ? 0.78 : 0.52;
+        const bRatio = 1.04 - aRatio;
+        a.position.x -= bestNx * deepest * aRatio;
+        a.position.z -= bestNz * deepest * aRatio;
+        b.position.x += bestNx * deepest * bRatio;
+        b.position.z += bestNz * deepest * bRatio;
+
+        if (a.isPlayer !== b.isPlayer) {
+          const aiBody = a.isPlayer ? b : a;
+          const pBody = a.isPlayer ? a : b;
+          const nx = a.isPlayer ? bestNx : -bestNx;
+          const nz = a.isPlayer ? bestNz : -bestNz;
+          const sideDot = nx * Math.cos(pBody.heading) - nz * Math.sin(pBody.heading);
+          // Positive sideDot means AI is on player's left (-right), so AI yields left (-1)
+          onAiYield?.(aiBody.id, sideDot >= 0 ? -1 : 1);
+        }
 
         // Compute relative velocity along normal
         const vax = sinA * a.speedMs + cosA * a.lateralVel;
@@ -319,11 +366,13 @@ export function resolveCarCollisions(
 
         const relVn = (vbx - vax) * bestNx + (vbz - vaz) * bestNz;
         if (relVn < 0) {
-          const impulse = -relVn * 0.64; // restitution ~0.28 across equal masses
-          const dvax = -bestNx * impulse;
-          const dvaz = -bestNz * impulse;
-          const dvbx = bestNx * impulse;
-          const dvbz = bestNz * impulse;
+          const impulse = -relVn * 0.64;
+          const aImp = a.isPlayer && !b.isPlayer ? impulse * 0.45 : impulse;
+          const bImp = b.isPlayer && !a.isPlayer ? impulse * 0.45 : impulse;
+          const dvax = -bestNx * aImp;
+          const dvaz = -bestNz * aImp;
+          const dvbx = bestNx * bImp;
+          const dvbz = bestNz * bImp;
 
           // Project velocity delta back into forward speed & lateral velocity
           a.speedMs = Math.max(-15, a.speedMs + (dvax * sinA + dvaz * cosA));

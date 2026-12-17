@@ -797,7 +797,10 @@ function animate(now: number) {
         }))
       ];
 
-      const impact = resolveCarCollisions(bodies);
+      const impact = resolveCarCollisions(bodies, (aiId, awaySign) => {
+        const hit = aiEntries.find((e) => e.racer.id === aiId);
+        hit?.racer.triggerYield(awaySign, 0.9);
+      });
       physics.speedMs = bodies[0].speedMs;
       physics.lateralVel = bodies[0].lateralVel;
       for (let i = 0; i < aiEntries.length; i++) {
